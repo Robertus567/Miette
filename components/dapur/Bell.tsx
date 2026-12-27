@@ -60,7 +60,7 @@ export function NotifBell({ initial, className }: { initial: NotifItem[]; classN
       setList(d.notifs);
       if (fresh.length) {
         const n = fresh[0];
-        toast(n.title, "kabar", { sub: fresh.length > 1 ? `dan ${fresh.length - 1} kabar lain` : n.body, href: n.href });
+        toast(n.title, "kabar", { sub: fresh.length > 1 ? `dan ${fresh.length - 1} notifikasi lain` : n.body, href: n.href });
         if (soundRef.current && audio.current?.state === "running") ding(audio.current);
       }
       if (fresh.length || (stamp.current && stamp.current !== d.stamp)) router.refresh();
@@ -87,7 +87,7 @@ export function NotifBell({ initial, className }: { initial: NotifItem[]; classN
         {unread ? <BellRing size={23} /> : <Bell size={23} />}
         {unread > 0 && <span className="angka absolute -top-1 -right-1 grid h-6 min-w-6 place-items-center rounded-lg bg-framboise px-1 text-[0.9rem] font-bold text-white">{unread > 99 ? "99" : unread}</span>}
       </button>
-      <Dialog open={open} onClose={() => setOpen(false)} title="Kabar dari dapur" sub={unread ? `${unread} belum dibaca` : "Semuanya sudah dibaca"}
+      <Dialog open={open} onClose={() => setOpen(false)} title="Notifikasi" sub={unread ? `${unread} belum dibaca` : "Semuanya sudah dibaca"}
         foot={<><IconButton label={sound ? "Matikan suara" : "Nyalakan suara"} onClick={flip} className="mr-auto">{sound ? <Volume2 size={22} /> : <VolumeX size={22} />}</IconButton><Button look="lembut" disabled={!unread} onClick={() => mark("semua")}>Tandai semua dibaca</Button></>}>
         <Segment label="Saring notifikasi" value={tab} onChange={setTab} options={["Semua", "Pesanan", "Dapur", "Bahan", "Tim"].map((v) => ({ value: v, label: v }))} />
         <ul className="mt-3 grid gap-2">
@@ -104,7 +104,7 @@ export function NotifBell({ initial, className }: { initial: NotifItem[]; classN
             </li>
           ))}
         </ul>
-        {!shown.length && <Empty img="/orang/miette.webp" title="Belum ada kabar">Pesanan baru, waktu mengaduk, dan bahan yang menipis akan muncul di sini.</Empty>}
+        {!shown.length && <Empty img="/orang/miette.webp" title="Belum ada notifikasi">Pesanan baru, waktu mulai membuat roti, dan bahan yang menipis akan muncul di sini.</Empty>}
       </Dialog>
     </>
   );

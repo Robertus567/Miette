@@ -1,7 +1,7 @@
 "use client";
 import { Check, ImagePlus, LoaderCircle } from "lucide-react";
 import { useRef, useState } from "react";
-import { ARTS, artSrc } from "@/lib/core/art";
+import { ARTS, artSrc, srcSetOf } from "@/lib/core/art";
 import { cx } from "@/lib/core/format";
 import { shrink } from "@/lib/image";
 import { uploadImage } from "@/lib/actions/shop";
@@ -38,7 +38,7 @@ export function PhotoPick({ value, onChange, cols = "grid-cols-4 sm:grid-cols-6"
       {ARTS.map((a) => { const on = value === `art:${a.key}`; return (
         <button key={a.key} type="button" aria-label={a.label} aria-pressed={on} title={a.label} onClick={() => onChange(`art:${a.key}`)} className={cx("relative grid aspect-square place-items-center rounded-xl bg-bleu-50 transition-colors", on ? "outline-3 outline-bleu" : "hover:bg-bleu-100")}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={artSrc(a.key)} alt="" loading="lazy" className="size-[88%] object-contain" />
+          <img src={artSrc(a.key)} srcSet={srcSetOf(artSrc(a.key))} sizes="100px" alt="" loading="lazy" className="size-[88%] object-contain" />
           {on && <span className="absolute top-1 right-1 grid size-5 place-items-center rounded-md bg-bleu text-white"><Check size={14} /></span>}
         </button>); })}
     </div>

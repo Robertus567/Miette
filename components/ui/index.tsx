@@ -1,8 +1,9 @@
 "use client";
 import Link from "next/link";
 import { LoaderCircle, Minus, Plus, X } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, useTransition, type ComponentProps, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, useTransition, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { srcSetOf } from "@/lib/core/art";
 import { cx } from "@/lib/core/format";
 import type { Result } from "@/lib/server/result";
 import { toast } from "./toast";
@@ -136,7 +137,7 @@ export function Empty({ img, title, children, action }: { img?: string; title: s
   return (
     <div className="grid justify-items-center rounded-[20px] border-2 border-dashed border-line-deep px-6 py-10 text-center">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {img && <img src={img} alt="" width={130} height={130} className="mb-2 h-28 w-auto object-contain" />}
+      {img && <img src={img} srcSet={srcSetOf(img)} sizes="112px" alt="" width={130} height={130} className="mb-2 h-28 w-auto object-contain" />}
       <p className="judul judul-3">{title}</p>
       {children && <p className="mt-2 max-w-md text-mute">{children}</p>}
       {action && <div className="mt-5">{action}</div>}
@@ -241,7 +242,7 @@ export function useNow(every = 1000, initial = 0) {
   return now;
 }
 
-export function Img({ src, alt = "", className, size = 240, eager }: { src: string; alt?: string; className?: string; size?: number; eager?: boolean }) {
+export function Img({ src, alt = "", className, size = 240, eager, style }: { src: string; alt?: string; className?: string; size?: number; eager?: boolean; style?: CSSProperties }) {
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt={alt} width={size} height={size} loading={eager ? "eager" : "lazy"} decoding="async" className={className} />;
+  return <img src={src} srcSet={srcSetOf(src)} sizes={`${size}px`} alt={alt} width={size} height={size} loading={eager ? "eager" : "lazy"} decoding="async" className={className} style={style} />;
 }

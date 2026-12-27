@@ -3,6 +3,7 @@ import { Box, ExternalLink, KeyRound, LayoutGrid, Lock, LogOut, MessageCircleQue
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { srcSetOf } from "@/lib/core/art";
 import { cx } from "@/lib/core/format";
 import type { NotifItem } from "@/lib/core/notif";
 import { can } from "@/lib/core/perms";
@@ -33,18 +34,18 @@ export function Shell({ me, shop, counts, notifs, members, mode: initial, childr
   const stage = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [inset, setInset] = useState(0);
-  const here = STATIONS.find((s) => (s.key === "bonjour" ? path === "/dapur/bonjour" || (mode === "2d" && path === "/dapur") : path.startsWith(s.href)))?.key ?? null;
+  const here = STATIONS.find((s) => (s.key === "bonjour" ? path === "/dapur/hari-ini" || (mode === "2d" && path === "/dapur") : path.startsWith(s.href)))?.key ?? null;
   const focus = mode === "3d" ? here : null;
 
   const choose = (m: "3d" | "2d") => {
     setMode(m);
     document.cookie = `miette_mode=${m}; path=/; max-age=31536000; samesite=lax`;
-    if (path === "/dapur/bonjour" && m === "2d") router.replace("/dapur");
+    if (path === "/dapur/hari-ini" && m === "2d") router.replace("/dapur");
   };
   const open = (k: StationKey) => {
     const s = station(k);
-    if (!allowed(me, s)) return toast(`${s.name} belum dibuka untuk akunmu`, "salah", { sub: "Pemilik toko bisa mengaktifkannya di Brigade." });
-    router.push(k === "bonjour" && mode === "3d" ? "/dapur/bonjour" : s.href);
+    if (!allowed(me, s)) return toast(`${s.name} belum dibuka untuk akunmu`, "salah", { sub: "Pemilik toko bisa mengaktifkannya di Tim & Tugas." });
+    router.push(k === "bonjour" && mode === "3d" ? "/dapur/hari-ini" : s.href);
   };
   useEffect(() => { panel.current?.scrollTo(0, 0); if (mode === "2d") scrollTo(0, 0); }, [path, mode]);
   useEffect(() => {
@@ -64,8 +65,8 @@ export function Shell({ me, shop, counts, notifs, members, mode: initial, childr
   }, [focus, router]);
   useEffect(() => {
     const sp = new URLSearchParams(location.search);
-    if (sp.get("ditolak")) toast("Halaman itu belum dibuka untuk akunmu", "salah", { sub: "Minta pemilik toko mengaktifkan izinnya di Brigade." });
-    if (sp.get("selamat")) toast("Selamat datang di dapur barumu", "ok", { sub: "Mulai dari Garde-Manger: catat bahan, lalu buat resep pertamamu di Vitrine." });
+    if (sp.get("ditolak")) toast("Halaman itu belum dibuka untuk akunmu", "salah", { sub: "Minta pemilik toko mengaktifkan izinnya di Tim & Tugas." });
+    if (sp.get("selamat")) toast("Selamat datang di dapur barumu", "ok", { sub: "Mulai dari Stok Bahan: catat bahan yang ada, lalu buat menu pertamamu di Etalase & Menu." });
     if (sp.get("ditolak") || sp.get("selamat")) history.replaceState(null, "", location.pathname);
   }, []);
 
@@ -76,7 +77,7 @@ export function Shell({ me, shop, counts, notifs, members, mode: initial, childr
         className={cx("group flex items-center gap-3 rounded-2xl pr-3 transition-colors", big ? "border border-line bg-white p-2.5" : "p-1.5", on ? "bg-white shadow-angkat" : "hover:bg-white/70", !ok && "opacity-50")}>
         <span className={cx("grid shrink-0 place-items-center rounded-[13px]", big ? "size-16" : "size-12")} style={{ background: s.tint }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={stationImg(s.key)} alt="" width={60} height={60} className={cx("object-contain transition-transform group-hover:scale-110", big ? "size-14" : "size-[2.7rem]")} />
+          <img src={stationImg(s.key)} srcSet={srcSetOf(stationImg(s.key))} sizes="60px" alt="" width={60} height={60} className={cx("object-contain transition-transform group-hover:scale-110", big ? "size-14" : "size-[2.7rem]")} />
         </span>
         <span className="min-w-0 flex-1 leading-tight">
           <span className="judul block truncate text-[1.12rem]" style={{ color: on || big ? s.ink : undefined }}>{s.name}</span>
@@ -107,7 +108,7 @@ export function Shell({ me, shop, counts, notifs, members, mode: initial, childr
   );
   const Demo = (me.isGuest || me.isDemo) && (
     <div className="z-40 flex min-h-12 shrink-0 items-center gap-x-2 bg-beurre px-3 py-1 sm:gap-x-4 sm:px-5">
-      <p className="min-w-0 flex-1 truncate leading-snug max-sm:text-base"><b className="font-bold">{me.isGuest ? "Mode coba." : "Akun contoh."}</b> <span className="max-md:hidden">{me.isGuest ? "Toko ini salinan milikmu sendiri, bebas diubah dan terhapus setelah 2 hari." : "Data bersama yang kembali segar setiap hari."}</span></p>
+      <p className="min-w-0 flex-1 truncate leading-snug max-sm:text-base"><b className="font-bold">{me.isGuest ? "Mode coba." : "Akun contoh."}</b> <span className="max-md:hidden">{me.isGuest ? "Toko ini salinan milikmu sendiri, bebas diubah dan terhapus setelah 2 hari." : "Dipakai bersama, isinya kembali seperti semula setiap hari."}</span></p>
       {me.isGuest ? (
         <label className="flex shrink-0 items-center gap-2"><span className="font-medium max-sm:sr-only">Lihat sebagai</span>
           <select aria-label="Lihat sebagai" value={me.memberId} disabled={busy} onChange={(e) => go(() => switchRole(e.target.value), () => { router.push("/dapur"); router.refresh(); })} className="min-h-10 rounded-lg border-0 bg-white px-2 font-semibold max-sm:w-[7.6rem]">
@@ -119,13 +120,15 @@ export function Shell({ me, shop, counts, notifs, members, mode: initial, childr
     </div>
   );
   const quick: StationKey[] = (["comptoir", "fournee", "vitrine", "garde", "brigade", "caisse"] as StationKey[]).filter((k) => allowed(me, station(k))).slice(0, 3);
+  // Menu bawah di HP sempit, jadi dua nama terpanjang dipendekkan.
+  const SHORT: Partial<Record<StationKey, string>> = { fournee: "Jadwal", vitrine: "Etalase", garde: "Stok", brigade: "Tugas" };
   const Bottom = (
     <nav aria-label="Menu utama" className={cx("z-40 grid shrink-0 grid-cols-5 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden", mode === "2d" && "fixed inset-x-0 bottom-0")}>
-      {[{ k: "home", href: "/dapur", label: mode === "3d" ? "Ruang" : "Bonjour", img: "/stasiun/bonjour.webp", on: path === "/dapur", n: 0 }, ...quick.map((k) => ({ k, href: station(k).href, label: station(k).name, img: stationImg(k), on: here === k, n: counts[k] ?? 0 }))].map((b) => (
+      {[{ k: "home", href: "/dapur", label: mode === "3d" ? "Ruang" : "Hari Ini", img: "/stasiun/bonjour.webp?v=2", on: path === "/dapur", n: 0 }, ...quick.map((k) => ({ k, href: station(k).href, label: SHORT[k] ?? station(k).name, img: stationImg(k), on: here === k, n: counts[k] ?? 0 }))].map((b) => (
         <Link key={b.k} href={b.href} aria-current={b.on ? "page" : undefined} className={cx("relative grid justify-items-center gap-0.5 px-1 pt-1.5 pb-2 text-[0.92rem] font-semibold", b.on ? "text-bleu" : "text-mute")}>
           {b.on && <span className="absolute inset-x-4 top-0 h-1 rounded-b bg-bleu" />}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={b.img} alt="" width={36} height={36} className="size-9 object-contain" />
+          <img src={b.img} srcSet={srcSetOf(b.img)} sizes="36px" alt="" width={36} height={36} className="size-9 object-contain" />
           <span className="max-w-full truncate">{b.label}</span>
           {b.n > 0 && <span className="absolute top-1 right-[18%]"><Num n={b.n} /></span>}
         </Link>
@@ -138,7 +141,7 @@ export function Shell({ me, shop, counts, notifs, members, mode: initial, childr
     <MeProvider value={me}>
       {mode === "3d" ? (
         <div className="fixed inset-0 flex h-dvh flex-col overflow-hidden">
-          {Demo}
+          <div className="contents pendek:hidden">{Demo}</div>
           {Top}
           <div ref={stage} className="relative min-h-0 flex-1">
             <Room3D className="absolute inset-0" counts={counts} focus={focus} inset={inset} onOpen={open} locked={(k) => !allowed(me, station(k))} onFail={() => { choose("2d"); toast("Tampilan 3D tidak tersedia di perangkat ini", "kabar", { sub: "Kami pindahkan ke tampilan 2D. Semua fiturnya sama." }); }} />
@@ -152,16 +155,16 @@ export function Shell({ me, shop, counts, notifs, members, mode: initial, childr
               </div>
             )}
           </div>
-          {Bottom}
+          <div className="contents pendek:hidden">{Bottom}</div>
         </div>
       ) : (
         <div className="min-h-dvh">
           {Demo}
           {Top}
           <div className="mx-auto flex w-full max-w-[1560px]">
-            <aside className="gulir sticky top-[4.25rem] hidden h-[calc(100dvh-4.25rem)] w-[18.5rem] shrink-0 overflow-y-auto border-r border-line bg-bleu-50 px-3.5 py-4 lg:block">
+            <aside className="gulir sticky top-[4.25rem] hidden h-[calc(100dvh-4.25rem)] w-[20rem] shrink-0 overflow-y-auto border-r border-line bg-bleu-50 px-3.5 py-4 lg:block">
               {ZONES.map((z) => (
-                <div key={z} className="mb-4"><p className="mb-1.5 px-2 font-semibold text-mute">{z}</p><nav aria-label={z} className="grid gap-1">{STATIONS.filter((s) => s.zone === z).map((s) => <Item key={s.key} s={s} />)}</nav></div>
+                <div key={z} className="mb-4"><p className="mb-1.5 px-2 font-semibold text-mute">{z}</p><nav aria-label={z} className="grid grid-cols-[minmax(0,1fr)] gap-1">{STATIONS.filter((s) => s.zone === z).map((s) => <Item key={s.key} s={s} />)}</nav></div>
               ))}
             </aside>
             <main className="@container min-w-0 flex-1 px-4 pt-6 pb-32 sm:px-7 lg:pb-14">{children}</main>
@@ -170,7 +173,7 @@ export function Shell({ me, shop, counts, notifs, members, mode: initial, childr
         </div>
       )}
 
-      <Dialog open={all} onClose={() => setAll(false)} title="Semua ruang" sub="Setiap benda di bakery adalah satu fitur.">
+      <Dialog open={all} onClose={() => setAll(false)} title="Semua fitur" sub="Setiap benda di dapur 3D adalah satu fitur.">
         {ZONES.map((z) => <div key={z} className="mb-5"><p className="mb-2 font-semibold text-mute">{z}</p><div className="grid gap-2 sm:grid-cols-2">{STATIONS.filter((s) => s.zone === z).map((s) => <Item key={s.key} s={s} big />)}</div></div>)}
       </Dialog>
       <Dialog open={help} onClose={() => setHelp(false)} title="Tanya Miette" sub="Jawaban disusun AI dari keadaan tokomu. Periksa lagi sebelum mengambil keputusan penting.">
