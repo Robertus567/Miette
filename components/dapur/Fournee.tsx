@@ -17,7 +17,7 @@ const STATE: Record<Batch["status"], { label: string; tone: Tone; bg: string; li
   panggang: { label: "Di dalam oven", tone: "bara", bg: "#ffd5c4", line: "#dd4f27" },
   selesai: { label: "Selesai", tone: "hijau", bg: "#d7ebcf", line: "#5e9b4e" },
 };
-const first = (n: string | null) => n?.split(" ")[0] ?? "Belum ada";
+const first = (n: string | null) => n?.split(" ")[0] ?? "belum ada pemegang";
 const mmss = (t: number) => { const s = Math.max(0, Math.round(Math.abs(t) / 1000)); const h = Math.floor(s / 3600); return `${h ? `${h}.` : ""}${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}.${String(s % 60).padStart(2, "0")}`; };
 
 export function Fournee({ now0, batches, ovens, members, products, hours, need, openId }: { now0: number; batches: Batch[]; ovens: Oven[]; members: MemberLite[]; products: { id: string; name: string; tray: number; recipe: boolean }[]; hours: [string, string]; need: Suggestion[]; openId: string | null }) {
