@@ -255,3 +255,6 @@ export async function trackOrder(shopId: string, code: string) {
   ]);
   return { ...o, customer: o.customer.split(" ")[0], items, baking: o.status === "diproses" && (bake?.n ?? 0) > 0 };
 }
+
+/* ---------- Enseigne ---------- */
+export const getSite = async (shopId: string) => (await one<{ site_draft: unknown; site_live: unknown }>("select site_draft, site_live from shops where id=$1", [shopId]))!;

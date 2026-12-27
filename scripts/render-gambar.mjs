@@ -19,7 +19,7 @@ const env = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).t
 // Bayangan sentuh: siluet benda dilihat dari bawah, dikaburkan, lalu dipasang di lantai.
 const contact = (o) => {
   const box = new THREE.Box3().setFromObject(o), sz = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
-  const half = Math.max(sz.x, sz.z) * 0.72, N = 256, t = new THREE.WebGLRenderTarget(N, N);
+  const half = Math.max(sz.x, sz.z) * 0.98, N = 320, t = new THREE.WebGLRenderTarget(N, N);
   const cam = new THREE.OrthographicCamera(-half, half, half, -half, 0.01, sz.y + 2);
   cam.up.set(0, 0, -1); cam.position.set(c.x, box.max.y + 1, c.z); cam.lookAt(c.x, 0, c.z);
   const s = new THREE.Scene(), home = o.parent; s.overrideMaterial = new THREE.MeshBasicMaterial({ color: "#fff", side: THREE.DoubleSide }); s.background = new THREE.Color("#000"); s.add(o);
@@ -27,7 +27,7 @@ const contact = (o) => {
   const a = document.createElement("canvas"); a.width = a.height = N; const x = a.getContext("2d"), im = x.createImageData(N, N);
   for (let i = 0; i < N; i++) for (let k = 0; k < N; k++) { const q = (i * N + k) * 4; im.data.set([27, 37, 80, px[((N - 1 - i) * N + k) * 4] > 90 ? 255 : 0], q); } x.putImageData(im, 0, 0);
   const b = document.createElement("canvas"); b.width = b.height = N; const y = b.getContext("2d");
-  y.filter = "blur(15px)"; y.globalAlpha = 0.4; y.drawImage(a, 5, 6); y.filter = "blur(5px)"; y.globalAlpha = 0.3; y.drawImage(a, 0, 1);
+  y.filter = "blur(12px)"; y.globalAlpha = 0.4; y.drawImage(a, 5, 6); y.filter = "blur(5px)"; y.globalAlpha = 0.3; y.drawImage(a, 0, 1);
   const tex = new THREE.CanvasTexture(b); tex.colorSpace = THREE.SRGBColorSpace;
   const f = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, half * 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
   f.rotation.x = -Math.PI / 2; f.position.set(c.x, 0.002, c.z); return f;

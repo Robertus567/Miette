@@ -42,7 +42,7 @@ function Frame({ doc, data, pageId, live, wrap }: SiteProps) {
         <div className="s-kanopi" aria-hidden="true" />
       </header>
       <main>
-        {page.blocks.map((b, i) => { const node = <Sect key={b.id} b={b} data={data} first={i === 0} />; return wrap ? wrap(b, node, i) : node; })}
+        {page.blocks.map((b, i) => { const node = <Sect key={b.id} b={b} data={data} first={i === page.blocks.findIndex((x) => x.type !== "pengumuman")} />; return wrap ? wrap(b, node, i) : node; })}
         {!page.blocks.length && <p className="py-24 text-center text-(--mutedink)">Halaman ini masih kosong.</p>}
       </main>
       <footer className="bg-(--dark) text-white">
