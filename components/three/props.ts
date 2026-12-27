@@ -260,8 +260,8 @@ function garde() {
   top.bezierCurveTo(-W / 5, 0.3, -W / 4, 0.1, -W / 2 - 0.08, 0.08);
   g.add(extrude(top, 0.06, wood(), [0, H, D / 2 - 0.1]));
   // Karung tepung.
-  const sack = (x: number, s: number, band: string) => group(lathe([[0, 0], [0.24, 0.01], [0.3, 0.12], [0.29, 0.36], [0.2, 0.5], [0.13, 0.55], [0.19, 0.64], [0, 0.62]], solid("#f3ead8", 0.95), [x, 0.16, 0]), rod(0.297, 0.297, 0.1, solid(band, 0.9), [x, 0.4, 0]), rod(0.145, 0.145, 0.03, dark(), [x, 0.71, 0])).translateY(0).add(...[]).rotateY(s);
-  g.add(sack(-0.85, 0, C.bleu), sack(-0.2, 0, C.rose));
+  const sack = (x: number, band: string) => group(lathe([[0, 0], [0.24, 0.01], [0.3, 0.12], [0.29, 0.36], [0.2, 0.5], [0.13, 0.55], [0.19, 0.64], [0, 0.62]], solid("#f3ead8", 0.95), [x, 0.16, 0]), rod(0.297, 0.297, 0.1, solid(band, 0.9), [x, 0.4, 0]), rod(0.145, 0.145, 0.03, dark(), [x, 0.71, 0]));
+  g.add(sack(-0.85, C.bleu), sack(-0.2, C.rose));
   g.add(lathe([[0, 0], [0.26, 0], [0.32, 0.2], [0.3, 0.22], [0.24, 0.04], [0, 0.04]], solid("#b98447", 0.9), [0.72, 0.16, 0.02]));
   for (let i = 0; i < 9; i++) g.add(orb(0.075, solid(i % 3 ? "#e8b98a" : "#f6e4cf", 0.6), [0.72 + Math.cos(i * 2.4) * 0.05 * Math.sqrt(i) * 1.3, 0.36 + (i > 5 ? 0.08 : 0), 0.02 + Math.sin(i * 2.4) * 0.05 * Math.sqrt(i) * 1.3], [1, 1.25, 1], 12));
   // Toples.

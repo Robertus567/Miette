@@ -25,7 +25,7 @@ export const mesh = (g: THREE.BufferGeometry, m: THREE.Material, p: P3 = [0, 0, 
 };
 export const group = (...o: THREE.Object3D[]) => {
   const g = new THREE.Group();
-  g.add(...o);
+  if (o.length) g.add(...o);
   return g;
 };
 export const put = <T extends THREE.Object3D>(o: T, p: P3 = [0, 0, 0], ry = 0, s = 1): T => {

@@ -21,8 +21,8 @@ const Order = z.object({
   note: v.optional(400),
   dueAt: v.epoch,
   source: z.enum(["chat", "manual"]).default("manual"),
-  items: Items,
-}).refine((d) => d.method === "ambil" || d.address.length >= 6, { message: "Isi alamat pengantaran." });
+  items: z.array(Items.element).max(30, "Maksimal 30 baris produk."),
+}).refine((d) => d.id || d.items.length > 0, { message: "Pilih minimal satu produk." }).refine((d) => d.method === "ambil" || d.address.length >= 6, { message: "Isi alamat pengantaran." });
 
 const done = () => revalidatePath("/dapur", "layout");
 

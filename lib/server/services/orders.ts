@@ -103,14 +103,14 @@ const itemsOf = (q: Q, orderId: string) => q<ItemRow>("select id, product_id, na
 export async function editOrder(q: Q, shopId: string, id: string, d: Omit<OrderInput, "source">) {
   const o = await lockOrder(q, shopId, id);
   if (!["baru", "diproses"].includes(o.status)) throw new Oops("Pesanan yang sudah siap tidak bisa diubah. Kembalikan ke Diproses dulu.");
-  const old = await itemsOf(q, id);
-  for (const i of old) if (i.taken.lots) await returnBread(q, i.taken.lots);
-  await q("delete from order_items where order_id=$1", [id]);
-  const items = await priceItems(q, shopId, d.items, false);
+  // Roti hemat sudah disisihkan dari kelompoknya, jadi barisnya dipertahankan apa adanya.
+  const kept = (await itemsOf(q, id)).filter((i) => i.lot_id);
+  await q("delete from order_items where order_id=$1 and lot_id is null", [id]);
+  const items = d.items.length || !kept.length ? await priceItems(q, shopId, d.items, false) : [];
   await insertItems(q, shopId, id, items);
   const [shop] = await q<{ delivery_fee: number }>("select delivery_fee from shops where id=$1", [shopId]);
   const fee = d.method === "antar" ? o.delivery_fee || shop.delivery_fee : 0;
-  const total = sum(items, (i) => i.price * i.qty) + fee;
+  const total = sum(items, (i) => i.price * i.qty) + sum(kept, (i) => i.price * i.qty) + fee;
   if (total < o.paid) throw new Oops(`Total baru ${rupiah(total)} lebih kecil dari uang yang sudah diterima (${rupiah(o.paid)}).`);
   await q("update orders set customer=$2, phone=$3, method=$4, address=$5, note=$6, due_at=to_timestamp($7::float8/1000), delivery_fee=$8, total=$9 where id=$1", [id, d.customer, d.phone, d.method, d.address, d.note, d.dueAt, fee, total]);
 }
