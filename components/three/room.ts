@@ -477,6 +477,8 @@ export function createRoom(host: HTMLElement, o: RoomOptions) {
   }
 
   const order = STATIONS.map((s) => s.key);
+  /** Geseran label bila bertumpuk, dalam kelipatan ukurannya. Diurutkan dari yang paling dekat dengan bendanya. */
+  const SHIFT = [[0, 0], [0, -0.6], [0, 0.6], [0.3, 0.6], [-0.3, 0.6], [0, -1.15], [0, 1.15], [0.35, 1.15], [-0.35, 1.15], [0.45, -0.8], [-0.45, -0.8], [0, 1.7], [0.45, 1.7], [-0.45, 1.7]];
   function placeLabels() {
     const { w, h } = st.size;
     camera.updateMatrixWorld();
@@ -489,15 +491,21 @@ export function createRoom(host: HTMLElement, o: RoomOptions) {
       const x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h;
       const bw = el.offsetWidth, bh = el.offsetHeight;
       let show = !focus && v.z < 1 && x > 10 && x < w - 10 && y > 40 && y < h - 10;
-      const cx = Math.min(w - bw / 2 - 8, Math.max(bw / 2 + 8, x));
+      const clampX = (n: number) => Math.min(w - bw / 2 - 8, Math.max(bw / 2 + 8, n));
+      let cx = clampX(x);
       if (view === "jalan" && k !== near) show = false;
       let yy = y;
       if (show) {
         // Bila bertumpuk, coba geser sedikit sebelum menyerah.
-        const hitAt = (t: number) => used.some(([ux, uy, uw, uh]) => Math.abs(ux - cx) < (uw + bw) / 2 + 4 && Math.abs(uy - t) < (uh + bh) / 2 + 3);
-        const free = [0, -0.6, 0.6, -1.15, 1.15, 1.7].find((d) => !hitAt(y + d * bh));
-        if (free === undefined) show = false;
-        else yy = y + free * bh;
+        const free = SHIFT.find(([dx, dy]) => {
+          const nx = clampX(x + dx * bw), ny = y + dy * bh;
+          return !used.some(([ux, uy, uw, uh]) => Math.abs(ux - nx) < (uw + bw) / 2 + 4 && Math.abs(uy - ny) < (uh + bh) / 2 + 3);
+        });
+        if (!free) show = false;
+        else {
+          cx = clampX(x + free[0] * bw);
+          yy = y + free[1] * bh;
+        }
       }
       if (show) used.push([cx, yy, bw, bh]);
       el.style.transform = `translate3d(${cx - bw / 2}px, ${yy - bh}px, 0)`;
