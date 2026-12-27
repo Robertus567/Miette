@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Refresh } from "@/components/site/Refresh";
-import { themeVars } from "@/components/site/Site";
+import { themeVars } from "@/components/site/theme";
 import { rupiah, waLink } from "@/lib/core/format";
 import { clock, relDay } from "@/lib/core/time";
 import { publicStore } from "@/lib/server/store";

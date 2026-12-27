@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { imageSrc } from "@/lib/core/art";
 import { cx, rupiah, waLink } from "@/lib/core/format";
-import { CORNERS, FONTS, PALETTES, type Block, type SiteDoc } from "@/lib/core/site";
+import type { Block, SiteDoc } from "@/lib/core/site";
+import { themeVars } from "./theme";
 import { atClock, clock, dayName, duration, weekday } from "@/lib/core/time";
 import type { StoreData } from "@/lib/server/store";
 import { useMounted } from "@/components/ui";
@@ -14,11 +15,6 @@ import "./site.css";
 
 type P = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const SPACE = { rapat: "py-5 @3xl:py-7", sedang: "py-12 @3xl:py-18", lega: "py-14 @3xl:py-24" };
-
-export function themeVars(doc: SiteDoc): CSSProperties {
-  const p = PALETTES.find((x) => x.key === doc.theme.palette) ?? PALETTES[0], f = FONTS.find((x) => x.key === doc.theme.font) ?? FONTS[0], r = CORNERS.find((x) => x.key === doc.theme.corner)?.px ?? 24;
-  return { "--bg": p.bg, "--soft": p.soft, "--ink": p.ink, "--mutedink": p.muted, "--brand": p.brand, "--onbrand": p.onBrand, "--dark": p.dark, "--line": p.line, "--ring": `${p.brand}26`, "--disp": f.display, "--dispw": f.weight, "--r": `${r}px`, "--rs": `${Math.max(2, Math.round(r * 0.55))}px` } as CSSProperties;
-}
 
 export type SiteProps = { doc: SiteDoc; data: StoreData; pageId: string; live?: boolean; wrap?: (b: Block, node: ReactNode, i: number) => ReactNode; owner?: boolean };
 export function Site(p: SiteProps) {
