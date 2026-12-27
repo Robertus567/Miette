@@ -67,12 +67,12 @@ export async function signup(input: unknown): Promise<Result> {
   return r as Result;
 }
 
-export async function tryDemo(as: "pemilik" | "baker" = "pemilik"): Promise<Result> {
+export async function tryDemo(as: "pemilik" | "baker" = "pemilik", to = "/dapur"): Promise<Result> {
   const r = await run(async () => {
     await rateLimit(`coba:${await clientIp()}`, 12, 3600);
     await startSession(await createGuest(await getDb(), as === "baker" ? "baker" : "pemilik"));
   });
-  if (r.ok) redirect("/dapur");
+  if (r.ok) redirect(/^\/dapur(\/[a-z-]+)?$/.test(to) ? to : "/dapur");
   return r as Result;
 }
 

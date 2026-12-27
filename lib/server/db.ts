@@ -1,5 +1,5 @@
 import "server-only";
-import { SCHEMA, SCHEMA_VERSION } from "./schema";
+import { SCHEMA, SCHEMA_VERSION, UPGRADES } from "./schema";
 
 export type Row = Record<string, unknown>;
 /** Satu fungsi query. Di dalam transaksi, selalu pakai Q yang diberikan, bukan `q` global. */
@@ -68,9 +68,11 @@ async function migrate(db: Db) {
   if ((await version(db.q)) < SCHEMA_VERSION)
     await db.tx(async (q) => {
       await q("select pg_advisory_xact_lock(90209)");
-      if ((await version(q)) >= SCHEMA_VERSION) return;
+      const from = await version(q);
+      if (from >= SCHEMA_VERSION) return;
       await q("create table if not exists app_meta (key text primary key, value text not null)");
-      for (const s of SCHEMA) await q(s);
+      if (from === 0) for (const s of SCHEMA) await q(s);
+      else for (let v = from + 1; v <= SCHEMA_VERSION; v++) for (const s of UPGRADES[v] ?? []) await q(s);
       await q("insert into app_meta (key,value) values ('schema',$1) on conflict (key) do update set value=excluded.value", [String(SCHEMA_VERSION)]);
     });
   const { ensureDemo } = await import("./seed");

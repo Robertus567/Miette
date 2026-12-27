@@ -1,7 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { freshness } from "@/lib/core/freshness";
 import { dayKey } from "@/lib/core/time";
 import { isArt } from "@/lib/core/art";
 import { can } from "@/lib/core/perms";
@@ -10,11 +9,12 @@ import { newId, q, tx } from "@/lib/server/db";
 import { checkIngredients } from "@/lib/server/notify";
 import * as v from "@/lib/server/guard-schema";
 import { run, type Result } from "@/lib/server/result";
+import { liveLots } from "@/lib/server/services/lots";
 import * as oven from "@/lib/server/services/oven";
 
 const done = () => revalidatePath("/dapur", "layout");
 
-/* ---------- Fournée ---------- */
+/* ---------- Jadwal produksi ---------- */
 
 export async function scheduleSuggested(keys: string[], assignee: string | null): Promise<Result<{ n: number }>> {
   return run(async () => {
@@ -49,7 +49,7 @@ export async function addExtraBatch(productId: string, qty: number, readyBy: num
     });
     done();
     return undefined;
-  }, "Masuk ke jadwal oven");
+  }, "Masuk ke jadwal");
 }
 
 async function checkMember(query: typeof q, shopId: string, id: string | null) {
@@ -62,7 +62,7 @@ export async function batchStep(id: string, step: "aduk" | "panggang", ): Promis
     await tx((q) => (step === "aduk" ? oven.startMixing(q, s.shopId, v.id.parse(id), s.name) : oven.putInOven(q, s.shopId, v.id.parse(id))));
     done();
     return undefined;
-  }, step === "aduk" ? "Bahan dipotong dari Garde-Manger" : "Pengatur waktu oven berjalan");
+  }, step === "aduk" ? "Stok bahan sudah dikurangi sesuai resep" : "Waktu oven mulai dihitung");
 }
 
 export async function batchDone(id: string, good: number): Promise<Result> {
@@ -71,15 +71,15 @@ export async function batchDone(id: string, good: number): Promise<Result> {
     await tx((q) => oven.finishBatch(q, s.shopId, v.id.parse(id), v.int("Jumlah", 0, 1000).parse(good), s));
     done();
     return undefined;
-  }, "Roti masuk ke Vitrine");
+  }, "Roti masuk ke etalase");
 }
 
-export async function batchMove(id: string, ovenId: string, bakeStart: number, qty: number, assignee: string | null): Promise<Result> {
+export async function batchMove(id: string, ovenId: string | null, start: number, qty: number, assignee: string | null): Promise<Result> {
   return run(async () => {
     const s = await guard("fournee.kelola");
     await tx(async (q) => {
       await checkMember(q, s.shopId, assignee);
-      await oven.rescheduleBatch(q, s.shopId, v.id.parse(id), v.id.parse(ovenId), v.epoch.parse(bakeStart), v.int("Jumlah", 1, 500).parse(qty));
+      await oven.rescheduleBatch(q, s.shopId, v.id.parse(id), ovenId, v.epoch.parse(start), v.int("Jumlah", 1, 500).parse(qty));
       await oven.assignBatch(q, s.shopId, id, assignee, s.memberId);
     });
     done();
@@ -96,7 +96,18 @@ export async function batchCancel(id: string, restore: boolean): Promise<Result>
   }, "Jadwal dibatalkan");
 }
 
-/* ---------- Garde-Manger ---------- */
+/** Memakai susunan baru untuk jadwal yang terlewat atau bertabrakan. */
+export async function useNewPlan(): Promise<Result> {
+  return run(async () => {
+    const s = await guard("fournee.kelola");
+    const n = await tx((q) => oven.applyReplan(q, s.shopId, s));
+    if (!n) throw new Oops("Jadwalnya sudah rapi. Tidak ada yang perlu diganti.");
+    done();
+    return undefined;
+  }, "Jadwal baru dipakai");
+}
+
+/* ---------- Stok bahan ---------- */
 
 const Ingredient = z.object({
   id: z.string().max(80).optional(),
@@ -154,7 +165,7 @@ export async function buyIngredient(input: unknown): Promise<Result> {
     });
     done();
     return undefined;
-  }, "Belanja tercatat di stok dan Caisse");
+  }, "Belanja tercatat di Stok dan Keuangan");
 }
 
 /** Samakan catatan dengan isi rak: hasil hitung fisik menggantikan stok yang tercatat. */
@@ -211,7 +222,7 @@ export async function deleteIngredient(id: string): Promise<Result> {
   }, "Bahan dihapus");
 }
 
-/* ---------- Vitrine ---------- */
+/* ---------- Etalase dan menu ---------- */
 
 const Product = z.object({
   id: z.string().max(80).optional(),
@@ -223,14 +234,16 @@ const Product = z.object({
   imageId: z.string().max(80).nullish(),
   yieldPcs: v.int("Isi satu adonan", 1, 1000),
   pcsPerTray: v.int("Isi satu loyang", 1, 500),
-  prepMin: v.int("Lama mengaduk", 0, 600),
-  proofMin: v.int("Lama istirahat adonan", 0, 1440),
-  bakeMin: v.int("Lama memanggang", 1, 300),
-  coolMin: v.int("Lama mendinginkan", 0, 600),
-  bakeTemp: v.int("Suhu oven", 50, 350),
+  prepMin: v.int("Lama menyiapkan", 1, 1440),
+  bakeMin: v.int("Lama di oven", 0, 300),
+  coolMin: v.int("Lama sampai siap diambil", 0, 720),
+  chillOk: z.boolean(),
+  bakeTemp: v.int("Suhu oven", 0, 350),
   laborMin: v.int("Menit kerja", 0, 1440),
   packagingCost: v.int("Biaya kemasan", 0, 1_000_000),
-  shelfHours: v.int("Batas segar", 1, 2000),
+  shelfHours: v.int("Lama segar", 1, 2000),
+  sellGap: v.decimal("Jeda berhenti dijual", 0, 200).nullable(),
+  discountable: z.boolean(),
   leadHours: v.int("Minimal pesan", 0, 720),
   visible: z.boolean(),
   recipe: z.array(z.object({ ingredientId: v.id, qty: v.decimal("Takaran", 0.01, 1_000_000) })).max(40),
@@ -242,9 +255,9 @@ export async function saveProduct(input: unknown): Promise<Result<{ id: string }
     const d = Product.parse(input);
     const id = d.id ?? newId();
     await tx(async (q) => {
-      const vals = [d.name, d.category, d.description, d.price, d.art, d.imageId ?? null, d.yieldPcs, d.pcsPerTray, d.prepMin, d.proofMin, d.bakeMin, d.coolMin, d.bakeTemp, d.laborMin, d.packagingCost, d.shelfHours, d.leadHours, d.visible];
+      const vals = [d.name, d.category, d.description, d.price, d.art, d.imageId ?? null, d.yieldPcs, d.pcsPerTray, d.prepMin, d.bakeMin, d.coolMin, d.chillOk, d.bakeTemp, d.laborMin, d.packagingCost, d.shelfHours, d.sellGap, d.discountable, d.leadHours, d.visible];
       if (d.imageId && !(await q("select 1 from images where id=$1 and shop_id=$2", [d.imageId, s.shopId])).length) throw new Oops("Foto tidak ditemukan. Unggah ulang.");
-      const cols = ["name", "category", "description", "price", "art", "image_id", "yield_pcs", "pcs_per_tray", "prep_min", "proof_min", "bake_min", "cool_min", "bake_temp", "labor_min", "packaging_cost", "shelf_hours", "lead_hours", "visible"];
+      const cols = ["name", "category", "description", "price", "art", "image_id", "yield_pcs", "pcs_per_tray", "prep_min", "bake_min", "cool_min", "chill_ok", "bake_temp", "labor_min", "packaging_cost", "shelf_hours", "sell_gap", "discountable", "lead_hours", "visible"];
       if (d.id) {
         const [ok] = await q(`update products set ${cols.map((c, i) => `${c}=$${i + 3}`).join(", ")} where id=$1 and shop_id=$2 returning id`, [id, s.shopId, ...vals]);
         if (!ok) throw new Oops("Produk tidak ditemukan.");
@@ -257,7 +270,7 @@ export async function saveProduct(input: unknown): Promise<Result<{ id: string }
     });
     done();
     return { id };
-  }, "Produk tersimpan");
+  }, "Menu tersimpan");
 }
 
 export async function archiveProduct(id: string): Promise<Result> {
@@ -272,7 +285,7 @@ export async function archiveProduct(id: string): Promise<Result> {
     });
     done();
     return undefined;
-  }, "Produk diturunkan dari daftar");
+  }, "Menu dihapus dari daftar");
 }
 
 export async function setPrice(id: string, price: number): Promise<Result> {
@@ -285,17 +298,40 @@ export async function setPrice(id: string, price: number): Promise<Result> {
   }, "Harga jual diperbarui");
 }
 
-/* ---------- Dernière Miette ---------- */
-
-export async function setDiscount(lotId: string, pct: number): Promise<Result> {
+/** Dari Takaran: takaran baru menggantikan resep menu yang sudah ada. */
+export async function saveRecipe(productId: string, yieldPcs: number, lines: { ingredientId: string; qty: number }[]): Promise<Result> {
   return run(async () => {
-    const s = await guard("sisa.kelola");
-    const n = v.int("Diskon", 0, 90).parse(pct);
-    const [l] = await q("update product_lots set discount_pct=$3 where id=$1 and shop_id=$2 and qty>0 and best_until > now() returning id", [v.id.parse(lotId), s.shopId, n]);
-    if (!l) throw new Oops("Roti yang lewat batas segar tidak boleh dijual lagi.");
+    const s = await guard("vitrine.kelola");
+    const list = z.array(z.object({ ingredientId: v.id, qty: v.decimal("Takaran", 0.01, 1_000_000) })).min(1, "Resepnya masih kosong.").max(40).parse(lines);
+    const y = v.int("Jumlah roti", 1, 1000).parse(yieldPcs);
+    await tx(async (q) => {
+      const [p] = await q("update products set yield_pcs=$3 where id=$1 and shop_id=$2 and not archived returning id", [v.id.parse(productId), s.shopId, y]);
+      if (!p) throw new Oops("Menu tidak ditemukan.");
+      const own = await q<{ id: string }>("select id from ingredients where shop_id=$1 and id = any($2::text[])", [s.shopId, list.map((l) => l.ingredientId)]);
+      if (own.length !== new Set(list.map((l) => l.ingredientId)).size) throw new Oops("Ada bahan yang belum terdaftar di Stok Bahan.");
+      await q("delete from recipe_items where product_id=$1", [productId]);
+      for (const l of list) await q("insert into recipe_items (product_id, ingredient_id, qty) values ($1,$2,$3)", [productId, l.ingredientId, l.qty]);
+    });
     done();
     return undefined;
-  }, pct ? "Penawaran tampil di website" : "Penawaran dicabut");
+  }, "Resep menu diperbarui");
+}
+
+/* ---------- Roti sisa ---------- */
+
+/** `pct` null mengembalikan harga ke aturan otomatis. */
+export async function setDiscount(lotId: string, pct: number | null): Promise<Result> {
+  return run(async () => {
+    const s = await guard("sisa.kelola");
+    const n = pct === null ? 0 : v.int("Diskon", 0, 90).parse(pct);
+    await tx(async (q) => {
+      const [l] = await q("update product_lots set discount_pct=$3, disc_manual=$4, disc_since = case when $3 > 0 then coalesce(disc_since, now()) end where id=$1 and shop_id=$2 and qty>0 and sell_until > now() returning id", [v.id.parse(lotId), s.shopId, n, pct !== null]);
+      if (!l) throw new Oops("Roti ini sudah berhenti dijual atau habis.");
+      await liveLots(q, s.shopId);
+    });
+    done();
+    return undefined;
+  }, pct === null ? "Diskon kembali otomatis" : pct ? "Harga hemat tampil di website dan kasir" : "Roti ini tidak didiskon");
 }
 
 export async function rescueLot(lotId: string, qty: number, action: "donasi" | "olah" | "buang", note: string): Promise<Result> {
@@ -304,12 +340,12 @@ export async function rescueLot(lotId: string, qty: number, action: "donasi" | "
     const n = v.int("Jumlah", 1, 1000).parse(qty);
     const a = z.enum(["donasi", "olah", "buang"]).parse(action);
     await tx(async (q) => {
-      const [l] = await q<{ id: string; qty: number; baked_at: string; best_until: string; product_id: string; name: string }>(
-        "select l.id, l.qty, l.baked_at, l.best_until, l.product_id, p.name from product_lots l join products p on p.id=l.product_id where l.id=$1 and l.shop_id=$2 for update of l",
+      const [l] = await q<{ id: string; qty: number; best_until: string; product_id: string; name: string }>(
+        "select l.id, l.qty, l.best_until, l.product_id, p.name from product_lots l join products p on p.id=l.product_id where l.id=$1 and l.shop_id=$2 for update of l",
         [v.id.parse(lotId), s.shopId],
       );
       if (!l || l.qty < n) throw new Oops("Jumlahnya melebihi roti yang tersisa.");
-      if (a === "donasi" && freshness(l.baked_at, l.best_until).state === "lewat") throw new Oops("Roti yang lewat batas segar tidak layak didonasikan.");
+      if (a === "donasi" && Date.parse(l.best_until) <= Date.now()) throw new Oops("Roti yang lewat batas segar tidak layak didonasikan.");
       await q("update product_lots set qty=qty-$2 where id=$1", [lotId, n]);
       await q("insert into rescues (id, shop_id, product_id, name, qty, action, note) values ($1,$2,$3,$4,$5,$6,$7)", [newId(), s.shopId, l.product_id, l.name, n, a, v.optional(160).parse(note)]);
     });

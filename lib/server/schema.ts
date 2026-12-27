@@ -1,5 +1,9 @@
-/** Skema basis data. Naikkan SCHEMA_VERSION bila menambah pernyataan baru di akhir daftar. */
-export const SCHEMA_VERSION = 1;
+/**
+ * Skema basis data. SCHEMA dipakai untuk basis data yang masih kosong. Basis data yang sudah berisi
+ * dinaikkan lewat UPGRADES, satu daftar untuk tiap versi. Keduanya harus berakhir di bentuk yang sama.
+ */
+export const SCHEMA_VERSION = 2;
+const JAM = `'[${Array.from({ length: 7 }, () => '{"open":"07:00","close":"19:00","off":false}').join(",")}]'::jsonb`;
 
 export const SCHEMA: string[] = [
   `create table if not exists users (
@@ -23,15 +27,17 @@ export const SCHEMA: string[] = [
     instagram text not null default '',
     kitchen_open text not null default '04:00',
     kitchen_close text not null default '21:00',
-    store_open text not null default '07:00',
-    store_close text not null default '19:00',
-    closed_days text not null default '',
+    hours jsonb default ${JAM},
     wage_per_hour integer not null default 15000,
     energy_per_hour integer not null default 9000,
     loss_pct double precision not null default 4,
     margin_pct double precision not null default 60,
-    app_fee_pct double precision not null default 20,
-    delivery_fee integer not null default 0,
+    rent_month integer not null default 0,
+    pieces_month integer not null default 0,
+    disc_auto boolean not null default true,
+    disc_start integer not null default 40,
+    disc_from integer not null default 20,
+    disc_to integer not null default 50,
     site_draft jsonb,
     site_live jsonb,
     published_at timestamptz,
@@ -97,14 +103,16 @@ export const SCHEMA: string[] = [
     image_id text,
     yield_pcs integer not null default 12 check (yield_pcs > 0),
     pcs_per_tray integer not null default 12 check (pcs_per_tray > 0),
-    prep_min integer not null default 30,
-    proof_min integer not null default 0,
+    prep_min integer not null default 60,
     bake_min integer not null default 20,
-    cool_min integer not null default 10,
+    cool_min integer not null default 25,
+    chill_ok boolean not null default false,
     bake_temp integer not null default 180,
     labor_min integer not null default 45,
     packaging_cost integer not null default 0,
     shelf_hours integer not null default 24,
+    sell_gap double precision,
+    discountable boolean not null default true,
     lead_hours integer not null default 0,
     visible boolean not null default true,
     archived boolean not null default false,
@@ -120,13 +128,14 @@ export const SCHEMA: string[] = [
     id text primary key,
     shop_id text not null references shops(id) on delete cascade,
     product_id text not null references products(id) on delete cascade,
-    oven_id text not null references ovens(id) on delete cascade,
+    oven_id text references ovens(id) on delete cascade,
     qty integer not null check (qty > 0),
     trays integer not null default 1,
     prep_start timestamptz not null,
     bake_start timestamptz not null,
     bake_end timestamptz not null,
     ready_at timestamptz not null,
+    due_at timestamptz,
     status text not null default 'rencana' check (status in ('rencana','aduk','panggang','selesai','batal')),
     overnight boolean not null default false,
     assignee_id text references members(id) on delete set null,
@@ -145,7 +154,10 @@ export const SCHEMA: string[] = [
     made_qty integer not null,
     baked_at timestamptz not null,
     best_until timestamptz not null,
-    discount_pct integer not null default 0 check (discount_pct between 0 and 90)
+    sell_until timestamptz not null default now(),
+    discount_pct integer not null default 0 check (discount_pct between 0 and 90),
+    disc_since timestamptz,
+    disc_manual boolean not null default false
   )`,
   `create table if not exists orders (
     id text primary key,
@@ -153,13 +165,10 @@ export const SCHEMA: string[] = [
     code text not null,
     customer text not null,
     phone text not null default '',
-    method text not null default 'ambil' check (method in ('ambil','antar')),
-    address text not null default '',
     note text not null default '',
     due_at timestamptz not null,
     status text not null default 'baru' check (status in ('baru','diproses','siap','selesai','batal')),
     source text not null default 'manual' check (source in ('website','chat','manual','kasir')),
-    delivery_fee integer not null default 0,
     total integer not null default 0,
     paid integer not null default 0,
     created_at timestamptz not null default now(),
@@ -200,6 +209,8 @@ export const SCHEMA: string[] = [
     note text not null default '',
     order_id text references orders(id) on delete set null,
     auto boolean not null default false,
+    method text not null default 'tunai',
+    by_id text,
     at timestamptz not null default now()
   )`,
   `create table if not exists rescues (
@@ -252,3 +263,24 @@ export const SCHEMA: string[] = [
   `create index if not exists products_shop on products (shop_id)`,
   `create index if not exists ingredients_shop on ingredients (shop_id)`,
 ];
+
+/** Umur jual: batas segar dikurangi jeda (seperlima umur, 2 sampai 12 jam, paling banyak separuh umur). */
+const GAP = "interval '1 hour' * least(p.shelf_hours / 2.0, least(12, greatest(2, p.shelf_hours * 0.2)))";
+export const UPGRADES: Record<number, string[]> = {
+  2: [
+    `alter table shops add column if not exists hours jsonb, add column if not exists rent_month integer not null default 0, add column if not exists pieces_month integer not null default 0,
+      add column if not exists disc_auto boolean not null default false, add column if not exists disc_start integer not null default 40, add column if not exists disc_from integer not null default 20, add column if not exists disc_to integer not null default 50`,
+    `alter table shops alter column disc_auto set default true, alter column hours set default ${JAM}`,
+    `update shops set hours = (select jsonb_agg(jsonb_build_object('open', store_open, 'close', store_close, 'off', position(d::text in closed_days) > 0) order by d) from generate_series(0, 6) d)`,
+    `alter table products add column if not exists chill_ok boolean not null default false, add column if not exists sell_gap double precision, add column if not exists discountable boolean not null default true`,
+    // Lama mengaduk dan istirahat menjadi satu angka. Lima belas menit membungkus ikut dihitung sampai siap diambil.
+    `update products set chill_ok = proof_min > 0, prep_min = prep_min + proof_min, proof_min = 0, cool_min = cool_min + 15`,
+    `alter table batches alter column oven_id drop not null, add column if not exists due_at timestamptz`,
+    `alter table product_lots add column if not exists sell_until timestamptz not null default now(), add column if not exists disc_since timestamptz, add column if not exists disc_manual boolean not null default false`,
+    `update product_lots l set sell_until = l.best_until - ${GAP}, disc_manual = l.discount_pct > 0, disc_since = case when l.discount_pct > 0 then now() end from products p where p.id = l.product_id`,
+    `alter table transactions add column if not exists method text not null default 'tunai', add column if not exists by_id text`,
+    // Layanan antar dihapus: pesanan yang belum selesai menjadi ambil di toko, dan ongkosnya tidak ditagih.
+    `update orders set note = trim(note || ' Semula minta diantar ke ' || address || '.'), total = greatest(paid, total - delivery_fee), delivery_fee = 0, method = 'ambil', address = '' where method = 'antar' and status in ('baru','diproses','siap')`,
+    `update shops set seeded_on = null where id = 'demo-toko'`,
+  ],
+};

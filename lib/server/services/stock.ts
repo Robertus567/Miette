@@ -1,5 +1,5 @@
 import "server-only";
-import { dayKey } from "../../core/time";
+import { dayKey, iso } from "../../core/time";
 import { qtyUnit } from "../../core/format";
 import { mergeNeeds, scaleRecipe, takeFefo, type NeedLine } from "../../core/stock";
 import { Oops } from "../oops";
@@ -34,7 +34,7 @@ export async function consume(q: Q, shopId: string, lists: NeedLine[][], reason:
     if (r.short > 0.01) short.push(`${n.name} kurang ${qtyUnit(r.short, n.unit)}`);
     for (const t of r.takes) used.push({ ingredientId: n.id, lotId: t.id, qty: t.qty });
   }
-  if (short.length) throw new Oops(`Bahan belum cukup: ${short.join(", ")}. Catat belanjanya di Garde-Manger dulu.`);
+  if (short.length) throw new Oops(`Bahan belum cukup: ${short.join(", ")}. Catat belanjanya di Stok Bahan dulu.`);
   for (const u of used) await q("update ingredient_lots set qty = greatest(0, qty - $2) where id=$1", [u.lotId, u.qty]);
   for (const n of names)
     await q("insert into stock_moves (id, shop_id, ingredient_id, delta, reason, ref, by_name) values ($1,$2,$3,$4,$5,$6,$7)", [newId(), shopId, n.id, -needs.get(n.id)!, reason, ref, by]);
@@ -56,20 +56,24 @@ export async function giveBack(q: Q, shopId: string, used: Used[], reason: strin
     await q("insert into stock_moves (id, shop_id, ingredient_id, delta, reason, ref, by_name) values ($1,$2,$3,$4,$5,$6,$7)", [newId(), shopId, id, qty, reason, ref, by]);
 }
 
-/** Ambil roti jadi dari etalase, yang batas segarnya paling dekat lebih dulu. Roti yang lewat batas tidak pernah diambil. */
-export async function takeBread(q: Q, shopId: string, productId: string, qty: number) {
-  const lots = await q<{ id: string; qty: number; best_until: string }>(
-    "select id, qty, best_until from product_lots where shop_id=$1 and product_id=$2 and qty > 0 and discount_pct = 0 and best_until > now() order by best_until for update",
-    [shopId, productId],
+/**
+ * Ambil roti jadi dari etalase, yang batas jualnya paling dekat lebih dulu. Rotinya harus masih boleh
+ * dijual saat diambil. Roti yang sudah didiskon sebelum pesanan dibuat tidak dipakai untuk harga biasa.
+ */
+export async function takeBread(q: Q, shopId: string, productId: string, qty: number, o: { dueAt: number; createdAt: number; keep?: Map<string, number> }) {
+  const lots = await q<{ id: string; qty: number; sell_until: string }>(
+    `select id, qty, sell_until from product_lots where shop_id=$1 and product_id=$2 and qty > 0 and sell_until >= $3::timestamptz
+     and (discount_pct = 0 or disc_since > $4::timestamptz) order by sell_until for update`,
+    [shopId, productId, iso(Math.max(Date.now(), o.dueAt)), iso(o.createdAt)],
   );
-  const r = takeFefo(lots.map((l) => ({ id: l.id, qty: l.qty, expires: l.best_until })), qty);
+  const r = takeFefo(lots.map((l) => ({ id: l.id, qty: l.qty - (o.keep?.get(l.id) ?? 0), expires: l.sell_until })), qty);
   for (const t of r.takes) await q("update product_lots set qty = qty - $2 where id=$1", [t.id, t.qty]);
   return r;
 }
 
-export async function takeLot(q: Q, shopId: string, lotId: string, qty: number) {
-  const [l] = await q("update product_lots set qty = qty - $3 where id=$1 and shop_id=$2 and qty >= $3 and best_until > now() returning id", [lotId, shopId, qty]);
-  if (!l) throw new Oops("Roti sisa yang dipilih sudah keburu habis atau lewat batas segar.");
+export async function takeLot(q: Q, shopId: string, lotId: string, qty: number, keep = 0) {
+  const [l] = await q("update product_lots set qty = qty - $3 where id=$1 and shop_id=$2 and qty - $4 >= $3 and sell_until > now() returning id", [lotId, shopId, qty, keep]);
+  if (!l) throw new Oops("Roti hemat yang dipilih sudah habis atau berhenti dijual. Muat ulang untuk melihat sisanya.");
 }
 export const returnBread = async (q: Q, takes: { id: string; qty: number }[]) => {
   for (const t of takes) await q("update product_lots set qty = qty + $2 where id=$1", [t.id, t.qty]);

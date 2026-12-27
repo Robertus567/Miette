@@ -1,10 +1,11 @@
 import "server-only";
-import { HOUR, MIN, clock, dayKey, daysBetween, duration, ms, when } from "../core/time";
+import { HOUR, MIN, clock, dayKey, daysBetween, duration, ms, when, whenIn } from "../core/time";
 import { qtyUnit } from "../core/format";
 import { freshness } from "../core/freshness";
 import { findClashes } from "../core/oven";
 import { NOTIF, type NotifKind } from "../core/notif";
 import { newId, q as globalQ, type Q } from "./db";
+import { liveLots, lotTime } from "./services/lots";
 
 type Msg = {
   kind: NotifKind;
@@ -62,7 +63,7 @@ export async function checkIngredients(q: Q, shopId: string) {
       kind: "bahan_tipis",
       title: out ? `${i.name} habis` : `${i.name} tinggal ${qtyUnit(i.stock, i.unit)}`,
       body: out ? "Adonan yang memakainya tidak bisa dimulai sampai kamu belanja lagi." : `Batas amannya ${qtyUnit(i.min_qty, i.unit)}. Masukkan ke daftar belanja hari ini.`,
-      href: `/dapur/garde-manger?bahan=${i.id}`,
+      href: `/dapur/stok?bahan=${i.id}`,
       dedupe: `bahan:${i.id}:${out ? "habis" : "tipis"}:${today}`,
     };
   });
@@ -71,8 +72,8 @@ export async function checkIngredients(q: Q, shopId: string) {
     msgs.push({
       kind: "bahan_basi",
       title: d < 0 ? `${s.name} sudah kedaluwarsa` : d === 0 ? `${s.name} kedaluwarsa hari ini` : `${s.name} kedaluwarsa ${d} hari lagi`,
-      body: d < 0 ? `${qtyUnit(s.qty, s.unit)} tidak ikut dihitung sebagai stok. Singkirkan dari rak.` : `Pakai ${qtyUnit(s.qty, s.unit)} ini lebih dulu, atau jadwalkan roti yang membutuhkannya.`,
-      href: `/dapur/garde-manger?bahan=${s.ingredient_id}`,
+      body: d < 0 ? `${qtyUnit(s.qty, s.unit)} tidak ikut dihitung sebagai stok. Singkirkan dari rak.` : `Pakai ${qtyUnit(s.qty, s.unit)} ini lebih dulu, atau buat roti yang membutuhkannya.`,
+      href: `/dapur/stok?bahan=${s.ingredient_id}`,
       dedupe: `basi:${s.id}:${d < 0 ? "lewat" : "dekat"}`,
     });
   }
@@ -96,44 +97,43 @@ export async function patrol(shopId: string) {
   );
   for (const o of orders) {
     const left = ms(o.due_at) - now;
-    const href = `/dapur/comptoir?pesanan=${o.id}`;
+    const href = `/dapur/pesanan?pesanan=${o.id}`;
     if (left < 0) msgs.push({ kind: "pesanan_lewat", title: `Pesanan ${o.customer} lewat jam ambil`, body: `Dijanjikan ${when(o.due_at, now)}. ${o.status === "siap" ? "Rotinya sudah siap, hubungi pembelinya." : "Belum ditandai siap."}`, href, dedupe: `lewat:${o.id}` });
     else if (o.status !== "siap") msgs.push({ kind: "pesanan_dekat", title: `Pesanan ${o.customer} diambil ${duration(left / MIN)} lagi`, body: `${o.code} dijanjikan pukul ${clock(o.due_at)} dan belum siap.`, href, dedupe: `dekat:${o.id}` });
   }
 
-  const batches = await q<{ id: string; name: string; qty: number; status: string; oven_id: string; oven: string; prep_start: string; bake_start: string; bake_end: string }>(
+  const batches = await q<{ id: string; name: string; qty: number; status: string; oven_id: string | null; oven: string | null; prep_start: string; bake_start: string; bake_end: string }>(
     `select b.id, p.name, b.qty, b.status, b.oven_id, o.name as oven, b.prep_start, b.bake_start, b.bake_end
-     from batches b join products p on p.id=b.product_id join ovens o on o.id=b.oven_id
+     from batches b join products p on p.id=b.product_id left join ovens o on o.id=b.oven_id
      where b.shop_id=$1 and b.status in ('rencana','aduk','panggang') and b.prep_start < now() + interval '36 hours'`,
     [shopId],
   );
   for (const b of batches) {
-    const href = `/dapur/fournee?jadwal=${b.id}`;
+    const href = `/dapur/jadwal?jadwal=${b.id}`;
     const label = `${b.name} (${b.qty} buah)`;
-    if (b.status === "rencana" && ms(b.prep_start) - now < 15 * MIN) msgs.push({ kind: "oven_mulai", title: `Waktunya mengaduk ${b.name}`, body: `${label} dijadwalkan mulai ${when(b.prep_start, now)} supaya masuk ${b.oven} pukul ${clock(b.bake_start)}.`, href, dedupe: `aduk:${b.id}` });
-    if (b.status === "aduk" && ms(b.bake_start) - now < 10 * MIN) msgs.push({ kind: "oven_masuk", title: `${b.name} siap masuk oven`, body: `${b.oven} dijadwalkan pukul ${clock(b.bake_start)}. Panaskan oven dari sekarang.`, href, dedupe: `masuk:${b.id}` });
+    if (b.status === "rencana" && ms(b.prep_start) - now < 15 * MIN) msgs.push({ kind: "oven_mulai", title: `Waktunya mulai membuat ${b.name}`, body: `${label} dijadwalkan mulai ${whenIn(b.prep_start, now)}${b.oven ? ` supaya masuk ${b.oven} pukul ${clock(b.bake_start)}` : ""}.`, href, dedupe: `aduk:${b.id}` });
+    if (b.oven && b.status === "aduk" && ms(b.bake_start) - now < 10 * MIN) msgs.push({ kind: "oven_masuk", title: `${b.name} siap masuk oven`, body: `${b.oven} dijadwalkan pukul ${clock(b.bake_start)}. Panaskan oven dari sekarang.`, href, dedupe: `masuk:${b.id}` });
     if (b.status === "panggang" && ms(b.bake_end) - now < 1 * MIN) msgs.push({ kind: "oven_angkat", title: `Angkat ${b.name} sekarang`, body: `Waktu panggang selesai pukul ${clock(b.bake_end)}.`, href, dedupe: `angkat:${b.id}` });
   }
   const clash = findClashes(batches.map((b) => ({ id: b.id, ovenId: b.oven_id, bakeStart: ms(b.bake_start), bakeEnd: ms(b.bake_end) })));
   for (const b of batches)
     if (clash.has(b.id) && b.status !== "panggang")
-      msgs.push({ kind: "oven_bentrok", title: `${b.oven} bertabrakan pukul ${clock(b.bake_start)}`, body: `${b.name} memakai oven yang sama dengan jadwal lain. Geser salah satunya.`, href: `/dapur/fournee?jadwal=${b.id}`, dedupe: `bentrok:${b.id}:${b.bake_start}` });
+      msgs.push({ kind: "oven_bentrok", title: `${b.oven} bertabrakan pukul ${clock(b.bake_start)}`, body: `${b.name} memakai oven yang sama dengan jadwal lain. Buka Jadwal Produksi untuk memakai susunan baru.`, href: `/dapur/jadwal?jadwal=${b.id}`, dedupe: `bentrok:${b.id}:${b.bake_start}` });
 
-  const lots = await q<{ id: string; name: string; qty: number; baked_at: string; best_until: string; discount_pct: number }>(
-    "select l.id, p.name, l.qty, l.baked_at, l.best_until, l.discount_pct from product_lots l join products p on p.id=l.product_id where l.shop_id=$1 and l.qty > 0",
-    [shopId],
-  );
+  const { lots, rule } = await liveLots(q, shopId);
   for (const l of lots) {
-    const f = freshness(l.baked_at, l.best_until, now);
-    if (f.state === "segera" && !l.discount_pct) msgs.push({ kind: "roti_segera", title: `${l.qty} ${l.name} segar ${duration(f.hoursLeft * 60)} lagi`, body: "Pasang diskon di website atau sisihkan untuk donasi sebelum terlambat.", href: "/dapur/derniere-miette", dedupe: `segera:${l.id}` });
-    if (f.state === "lewat") msgs.push({ kind: "roti_segera", title: `${l.qty} ${l.name} melewati batas segar`, body: "Turunkan dari etalase. Catat apakah diolah ulang atau dibuang.", href: "/dapur/derniere-miette", dedupe: `basi-roti:${l.id}` });
+    const f = freshness(lotTime(l), now, rule);
+    const href = "/dapur/roti-sisa";
+    if (f.state === "hemat" && !l.discount_pct && l.discountable) msgs.push({ kind: "roti_segera", title: `${l.qty} ${l.name} sebaiknya mulai didiskon`, body: `Rotinya hanya dijual sampai ${whenIn(l.sell_until, now)}. Pasang harga hemat di Roti Sisa.`, href, dedupe: `segera:${l.id}` });
+    if (f.state === "simpan") msgs.push({ kind: "roti_segera", title: `${l.qty} ${l.name} berhenti dijual`, body: `Sudah dekat batas segarnya, jadi tidak tampil lagi di website dan kasir. Donasikan atau olah sebelum ${whenIn(l.best_until, now)}.`, href, dedupe: `simpan:${l.id}` });
+    if (f.state === "lewat") msgs.push({ kind: "roti_segera", title: `${l.qty} ${l.name} melewati batas segar`, body: "Turunkan dari etalase, lalu catat diolah lagi atau dibuang.", href, dedupe: `basi-roti:${l.id}` });
   }
 
   const tasks = await q<{ id: string; title: string; assignee_id: string | null; due_at: string }>(
     "select id, title, assignee_id, due_at from tasks where shop_id=$1 and status <> 'beres' and due_at < now() and due_at > now() - interval '3 days'",
     [shopId],
   );
-  for (const t of tasks) if (t.assignee_id) msgs.push({ kind: "tugas_lewat", to: t.assignee_id, title: `Tugas lewat tenggat: ${t.title}`, body: `Tenggatnya ${when(t.due_at, now)}.`, href: "/dapur/brigade", dedupe: `tugas-lewat:${t.id}` });
+  for (const t of tasks) if (t.assignee_id) msgs.push({ kind: "tugas_lewat", to: t.assignee_id, title: `Tugas lewat tenggat: ${t.title}`, body: `Tenggatnya ${when(t.due_at, now)}.`, href: "/dapur/tim", dedupe: `tugas-lewat:${t.id}` });
 
   await notify(q, shopId, msgs);
   await checkIngredients(q, shopId);

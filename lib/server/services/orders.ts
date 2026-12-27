@@ -1,25 +1,30 @@
 import "server-only";
 import { discounted } from "../../core/freshness";
 import { rupiah, sum } from "../../core/format";
-import { when, whenIn } from "../../core/time";
+import { change } from "../../core/pricing";
+import { ms, whenIn } from "../../core/time";
 import { Oops } from "../oops";
 import { newId, type Q } from "../db";
 import { checkIngredients, notify } from "../notify";
+import { liveLots } from "./lots";
+import { openNeeds } from "./oven";
 import { consume, giveBack, recipeNeeds, returnBread, takeBread, takeLot, type Used } from "./stock";
 
+/** Baris tanpa `productId` adalah pesanan khusus: namanya dan harganya diketik sendiri oleh toko. */
+export type ItemInput = { productId?: string | null; lotId?: string | null; name?: string; price?: number; qty: number; note?: string };
 export type OrderInput = {
   customer: string;
   phone: string;
-  method: "ambil" | "antar";
-  address: string;
   note: string;
   dueAt: number;
   source: "website" | "chat" | "manual" | "kasir";
-  items: { productId: string; lotId?: string | null; qty: number; note?: string }[];
+  items: ItemInput[];
 };
+export const METHODS = ["tunai", "QRIS", "transfer"] as const;
+export type Method = (typeof METHODS)[number];
 export type Taken = { lots?: { id: string; qty: number }[]; used?: Used[] };
 type ItemRow = { id: string; product_id: string | null; name: string; qty: number; price: number; lot_id: string | null; taken: Taken };
-type OrderRow = { id: string; code: string; customer: string; status: string; total: number; paid: number; source: string; due_at: string; delivery_fee: number };
+type OrderRow = { id: string; code: string; customer: string; status: string; total: number; paid: number; source: string; due_at: string; created_at: string };
 
 /** Kode pendek yang mudah dieja lewat telepon: tanpa huruf dan angka yang mirip. */
 const makeCode = () => {
@@ -28,35 +33,51 @@ const makeCode = () => {
   return `MT-${[...r].map((n) => abc[n % abc.length]).join("")}`;
 };
 
-type Priced = { productId: string; lotId: string | null; name: string; qty: number; price: number; note: string };
+type Priced = { productId: string | null; lotId: string | null; name: string; qty: number; price: number; note: string };
 
-/** Harga selalu diambil dari basis data, bukan dari browser. */
-async function priceItems(q: Q, shopId: string, items: OrderInput["items"], publicOnly: boolean): Promise<Priced[]> {
-  if (!items.length) throw new Oops("Pilih minimal satu produk.");
+/**
+ * Harga selalu diambil dari basis data, bukan dari browser. Pembeli website mengirim harga yang ia
+ * lihat, dan bila harganya baru saja berubah, pesanannya ditahan supaya ia bisa memutuskan lagi.
+ */
+async function priceItems(q: Q, shopId: string, d: Pick<OrderInput, "items" | "dueAt" | "source">, locked = new Map<string, number>()): Promise<Priced[]> {
+  if (!d.items.length) throw new Oops("Pilih minimal satu produk.");
+  const web = d.source === "website";
   const products = await q<{ id: string; name: string; price: number }>(
-    `select id, name, price from products where shop_id=$1 and id = any($2::text[]) and not archived ${publicOnly ? "and visible" : ""}`,
-    [shopId, items.map((i) => i.productId)],
+    `select id, name, price from products where shop_id=$1 and id = any($2::text[]) and not archived ${web ? "and visible" : ""}`,
+    [shopId, d.items.map((i) => i.productId ?? "")],
   );
-  const lots = await q<{ id: string; product_id: string; discount_pct: number }>("select id, product_id, discount_pct from product_lots where shop_id=$1 and id = any($2::text[])", [shopId, items.map((i) => i.lotId ?? "")]);
+  const lots = d.items.some((i) => i.lotId) ? (await liveLots(q, shopId)).lots : [];
   const merged = new Map<string, Priced>();
-  for (const i of items) {
+  for (const i of d.items) {
     const p = products.find((x) => x.id === i.productId);
-    if (!p) throw new Oops("Ada produk yang sudah tidak dijual. Muat ulang halaman lalu pilih lagi.");
+    if (!p && (i.productId || web)) throw new Oops("Ada produk yang sudah tidak dijual. Muat ulang halaman lalu pilih lagi.");
+    if (!p) {
+      const name = (i.name ?? "").trim();
+      if (name.length < 2) throw new Oops("Isi nama untuk pesanan khusus.");
+      if (!i.price || i.price < 0) throw new Oops(`Isi harga untuk ${name}.`);
+      merged.set(`khusus|${merged.size}`, { productId: null, lotId: null, name, qty: i.qty, price: i.price, note: i.note ?? "" });
+      continue;
+    }
     const lot = i.lotId ? lots.find((l) => l.id === i.lotId && l.product_id === p.id && l.discount_pct > 0) : null;
-    if (i.lotId && !lot) throw new Oops("Penawaran roti sisa itu sudah berakhir.");
+    if (i.lotId && !lot) throw new Oops(`Harga hemat ${p.name} sudah berakhir. Muat ulang lalu pilih lagi.`);
+    if (lot && Math.max(Date.now(), d.dueAt) > ms(lot.sell_until)) throw new Oops(`${p.name} harga hemat hanya bisa diambil sampai ${whenIn(lot.sell_until)}.`);
+    const price = lot ? discounted(p.price, lot.discount_pct) : (locked.get(p.id) ?? p.price);
+    if (web && i.price !== undefined && i.price !== price) throw new Oops(`Harga ${p.name} baru saja berubah menjadi ${rupiah(price)}. Periksa lagi, lalu kirim ulang.`);
     const key = `${p.id}|${lot?.id ?? ""}|${i.note ?? ""}`;
     const prev = merged.get(key);
     if (prev) prev.qty += i.qty;
-    else merged.set(key, { productId: p.id, lotId: lot?.id ?? null, name: p.name, qty: i.qty, price: lot ? discounted(p.price, lot.discount_pct) : p.price, note: i.note ?? "" });
+    else merged.set(key, { productId: p.id, lotId: lot?.id ?? null, name: p.name, qty: i.qty, price, note: i.note ?? "" });
   }
   return [...merged.values()];
 }
 
 async function insertItems(q: Q, shopId: string, orderId: string, items: Priced[]) {
+  // Roti yang sudah disisihkan untuk pesanan lain tidak ikut dijual sebagai roti hemat.
+  const kept = items.some((i) => i.lotId) ? (await openNeeds(q, shopId)).cover.reserved : new Map<string, number>();
   for (const i of items) {
     let taken: Taken = {};
     if (i.lotId) {
-      await takeLot(q, shopId, i.lotId, i.qty);
+      await takeLot(q, shopId, i.lotId, i.qty, kept.get(i.lotId));
       taken = { lots: [{ id: i.lotId, qty: i.qty }] };
     }
     await q("insert into order_items (id, order_id, product_id, name, qty, price, lot_id, note, taken) values ($1,$2,$3,$4,$5,$6,$7,$8,$9::text::jsonb)", [
@@ -66,26 +87,22 @@ async function insertItems(q: Q, shopId: string, orderId: string, items: Priced[
 }
 
 export async function createOrder(q: Q, shopId: string, d: OrderInput, actor?: { memberId: string }) {
-  const items = await priceItems(q, shopId, d.items, d.source === "website");
-  const [shop] = await q<{ delivery_fee: number }>("select delivery_fee from shops where id=$1", [shopId]);
-  const fee = d.method === "antar" ? shop.delivery_fee : 0;
-  const total = sum(items, (i) => i.price * i.qty) + fee;
+  const items = await priceItems(q, shopId, d);
+  const total = sum(items, (i) => i.price * i.qty);
   const id = newId();
   let code = makeCode();
   for (let i = 0; i < 5 && (await q("select 1 from orders where shop_id=$1 and code=$2", [shopId, code])).length; i++) code = makeCode();
-  await q(
-    `insert into orders (id, shop_id, code, customer, phone, method, address, note, due_at, source, delivery_fee, total, status)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,to_timestamp($9::float8/1000),$10,$11,$12,$13)`,
-    [id, shopId, code, d.customer, d.phone, d.method, d.address, d.note, d.dueAt, d.source, fee, total, d.source === "website" ? "baru" : "diproses"],
-  );
+  await q("insert into orders (id, shop_id, code, customer, phone, note, due_at, source, total, status) values ($1,$2,$3,$4,$5,$6,to_timestamp($7::float8/1000),$8,$9,$10)", [
+    id, shopId, code, d.customer, d.phone, d.note, d.dueAt, d.source, total, d.source === "website" ? "baru" : "diproses",
+  ]);
   await insertItems(q, shopId, id, items);
   if (d.source !== "kasir")
     await notify(q, shopId, [
       {
         kind: "pesanan_baru",
         title: `Pesanan baru dari ${d.customer}`,
-        body: `${items.map((i) => `${i.qty} ${i.name}`).join(", ")}. ${rupiah(total)}, ${d.method === "antar" ? "diantar" : "diambil"} ${whenIn(d.dueAt)}.`,
-        href: `/dapur/comptoir?pesanan=${id}`,
+        body: `${items.map((i) => `${i.qty} ${i.name}`).join(", ")}. ${rupiah(total)}, diambil ${whenIn(d.dueAt)}.`,
+        href: `/dapur/pesanan?pesanan=${id}`,
         dedupe: `baru:${id}`,
         except: actor?.memberId,
       },
@@ -94,7 +111,7 @@ export async function createOrder(q: Q, shopId: string, d: OrderInput, actor?: {
 }
 
 export async function lockOrder(q: Q, shopId: string, id: string): Promise<OrderRow> {
-  const [o] = await q<OrderRow>("select id, code, customer, status, total, paid, source, due_at, delivery_fee from orders where id=$1 and shop_id=$2 for update", [id, shopId]);
+  const [o] = await q<OrderRow>("select id, code, customer, status, total, paid, source, due_at, created_at from orders where id=$1 and shop_id=$2 for update", [id, shopId]);
   if (!o) throw new Oops("Pesanan tidak ditemukan. Mungkin sudah dihapus.");
   return o;
 }
@@ -105,23 +122,26 @@ export async function editOrder(q: Q, shopId: string, id: string, d: Omit<OrderI
   if (!["baru", "diproses"].includes(o.status)) throw new Oops("Pesanan yang sudah siap tidak bisa diubah. Kembalikan ke Diproses dulu.");
   // Roti hemat sudah disisihkan dari kelompoknya, jadi barisnya dipertahankan apa adanya.
   const kept = (await itemsOf(q, id)).filter((i) => i.lot_id);
+  // Harga yang sudah disepakati tidak ikut berubah saat pesanan disunting.
+  const locked = new Map((await itemsOf(q, id)).filter((i) => i.product_id && !i.lot_id).map((i) => [i.product_id!, i.price]));
   await q("delete from order_items where order_id=$1 and lot_id is null", [id]);
-  const items = d.items.length || !kept.length ? await priceItems(q, shopId, d.items, false) : [];
+  const items = d.items.length || !kept.length ? await priceItems(q, shopId, { ...d, source: "manual" }, locked) : [];
   await insertItems(q, shopId, id, items);
-  const [shop] = await q<{ delivery_fee: number }>("select delivery_fee from shops where id=$1", [shopId]);
-  const fee = d.method === "antar" ? o.delivery_fee || shop.delivery_fee : 0;
-  const total = sum(items, (i) => i.price * i.qty) + sum(kept, (i) => i.price * i.qty) + fee;
+  const total = sum(items, (i) => i.price * i.qty) + sum(kept, (i) => i.price * i.qty);
   if (total < o.paid) throw new Oops(`Total baru ${rupiah(total)} lebih kecil dari uang yang sudah diterima (${rupiah(o.paid)}).`);
-  await q("update orders set customer=$2, phone=$3, method=$4, address=$5, note=$6, due_at=to_timestamp($7::float8/1000), delivery_fee=$8, total=$9 where id=$1", [id, d.customer, d.phone, d.method, d.address, d.note, d.dueAt, fee, total]);
+  await q("update orders set customer=$2, phone=$3, note=$4, due_at=to_timestamp($5::float8/1000), total=$6 where id=$1", [id, d.customer, d.phone, d.note, d.dueAt, total]);
 }
 
 /** Siapkan roti: ambil dari etalase; kekurangannya, bila diizinkan, dianggap dibuat langsung dan memotong bahan. */
-export async function fulfil(q: Q, shopId: string, orderId: string, by: string, direct: boolean) {
+export async function fulfil(q: Q, shopId: string, o: OrderRow, by: string, direct: boolean) {
+  const orderId = o.id;
   const items = await itemsOf(q, orderId);
+  // Pembeli yang datang langsung tidak mengambil roti yang sudah disisihkan untuk pesanan lain.
+  const keep = o.source === "kasir" ? (await openNeeds(q, shopId, [], orderId)).cover.reserved : undefined;
   const short: string[] = [];
   for (const i of items) {
     if (i.lot_id || !i.product_id) continue;
-    const r = await takeBread(q, shopId, i.product_id, i.qty);
+    const r = await takeBread(q, shopId, i.product_id, i.qty, { dueAt: ms(o.due_at), createdAt: ms(o.created_at), keep });
     const taken: Taken = { lots: r.takes };
     if (r.short) {
       if (!direct) {
@@ -132,7 +152,12 @@ export async function fulfil(q: Q, shopId: string, orderId: string, by: string, 
     }
     await q("update order_items set taken=$2::text::jsonb where id=$1", [i.id, JSON.stringify(taken)]);
   }
-  if (short.length) throw new Oops(`Di etalase masih kurang ${short.join(", ")}. Panggang dulu lewat Fournée, atau pilih "Dibuat langsung" bila rotinya memang sudah jadi.`);
+  if (short.length)
+    throw new Oops(
+      o.source === "kasir"
+        ? `Di etalase kurang ${short.join(", ")}. Sisanya sudah disisihkan untuk pesanan lain atau sudah masuk harga hemat.`
+        : `Di etalase masih kurang ${short.join(", ")} yang segar sampai jam ambil. Panggang dulu lewat Jadwal Produksi, atau pilih "Rotinya sudah jadi" bila memang sudah dibuat.`,
+    );
 }
 
 async function release(q: Q, shopId: string, orderId: string, by: string, includeSurplus: boolean) {
@@ -150,7 +175,7 @@ export async function moveOrder(q: Q, shopId: string, id: string, to: string, by
   const o = await lockOrder(q, shopId, id);
   if (o.status === to) return o;
   if (!NEXT[o.status]?.includes(to)) throw new Oops("Tahap pesanan sudah berubah. Muat ulang untuk melihat keadaan terbaru.");
-  if (to === "siap") await fulfil(q, shopId, id, by, !!opt.direct);
+  if (to === "siap") await fulfil(q, shopId, o, by, !!opt.direct);
   if (o.status === "siap" && to === "diproses") await release(q, shopId, id, by, false);
   if (to === "batal") await release(q, shopId, id, by, true);
   await q("update orders set status=$2, completed_at = case when $2='selesai' then now() else null end where id=$1", [id, to]);
@@ -164,21 +189,28 @@ export async function moveOrder(q: Q, shopId: string, id: string, to: string, by
   return o;
 }
 
-export async function pay(q: Q, shopId: string, id: string, amount: number) {
+/**
+ * Mencatat uang yang diterima. Bila uangnya lebih dari tagihan, yang masuk pembukuan hanya sebesar
+ * tagihan, dan kembaliannya dicatat di keterangan.
+ */
+export async function pay(q: Q, shopId: string, id: string, received: number, o2: { method?: Method; memberId?: string } = {}) {
   const o = await lockOrder(q, shopId, id);
+  const method = o2.method ?? "tunai";
   if (o.status === "batal") throw new Oops("Pesanan ini sudah dibatalkan.");
   const left = o.total - o.paid;
   if (left <= 0) throw new Oops("Pesanan ini sudah lunas.");
-  if (amount > left) throw new Oops(`Sisa tagihannya hanya ${rupiah(left)}.`);
-  await q("update orders set paid = paid + $2 where id=$1", [id, amount]);
-  await q("insert into transactions (id, shop_id, kind, category, amount, note, order_id, auto) values ($1,$2,'masuk','Penjualan',$3,$4,$5,true)", [
-    newId(), shopId, amount, `${amount < left ? "Uang muka" : o.paid ? "Pelunasan" : "Pembayaran"} ${o.code} (${o.customer})`, id,
+  const c = change(left, received);
+  if (c.back > 0 && method !== "tunai") throw new Oops(`Pembayaran ${method} tidak bisa lebih dari tagihan (${rupiah(left)}).`);
+  await q("update orders set paid = paid + $2 where id=$1", [id, c.paid]);
+  const label = c.left ? "Uang muka" : o.paid ? "Pelunasan" : "Pembayaran";
+  await q("insert into transactions (id, shop_id, kind, category, amount, note, order_id, auto, method, by_id) values ($1,$2,'masuk','Penjualan',$3,$4,$5,true,$6,$7)", [
+    newId(), shopId, c.paid, `${label} ${o.code} (${o.customer})${c.back ? `. Diterima ${rupiah(received)}, kembali ${rupiah(c.back)}` : ""}`, id, method, o2.memberId ?? null,
   ]);
-  return amount === left;
+  return { full: c.left === 0, back: c.back };
 }
 
-export async function refund(q: Q, shopId: string, o: OrderRow) {
+export async function refund(q: Q, shopId: string, o: OrderRow, memberId?: string) {
   if (o.paid <= 0) return;
   await q("update orders set paid=0 where id=$1", [o.id]);
-  await q("insert into transactions (id, shop_id, kind, category, amount, note, order_id, auto) values ($1,$2,'keluar','Pengembalian dana',$3,$4,$5,true)", [newId(), shopId, o.paid, `Pengembalian ${o.code} (${o.customer})`, o.id]);
+  await q("insert into transactions (id, shop_id, kind, category, amount, note, order_id, auto, by_id) values ($1,$2,'keluar','Pengembalian dana',$3,$4,$5,true,$6)", [newId(), shopId, o.paid, `Pengembalian ${o.code} (${o.customer})`, o.id, memberId ?? null]);
 }

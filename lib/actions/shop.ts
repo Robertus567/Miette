@@ -15,7 +15,7 @@ import { DEMO, ensureDemo } from "@/lib/server/seed";
 
 const done = () => revalidatePath("/dapur", "layout");
 
-/* ---------- Caisse ---------- */
+/* ---------- Keuangan ---------- */
 
 export async function addTransaction(input: unknown): Promise<Result> {
   return run(async () => {
@@ -25,7 +25,7 @@ export async function addTransaction(input: unknown): Promise<Result> {
     await q("insert into transactions (id, shop_id, kind, category, amount, note, at) values ($1,$2,$3,$4,$5,$6,to_timestamp($7::float8/1000))", [newId(), s.shopId, d.kind, d.category, d.amount, d.note, d.at]);
     done();
     return undefined;
-  }, "Tercatat di Caisse");
+  }, "Tercatat di Keuangan");
 }
 
 export async function deleteTransaction(id: string): Promise<Result> {
@@ -38,7 +38,7 @@ export async function deleteTransaction(id: string): Promise<Result> {
   }, "Catatan dihapus");
 }
 
-/* ---------- Brigade ---------- */
+/* ---------- Tim dan tugas ---------- */
 
 export async function moveTask(id: string, to: "antre" | "jalan" | "beres"): Promise<Result> {
   return run(async () => {
@@ -49,10 +49,10 @@ export async function moveTask(id: string, to: "antre" | "jalan" | "beres"): Pro
       if (!t) throw new Oops("Tugas ini sudah tidak ada.");
       const boss = s.isOwner || s.perms.includes("brigade.atur");
       if (t.assignee_id !== s.memberId && !boss) throw new Oops("Ini tugas anggota lain.");
-      if (t.batch_id) throw new Oops("Tugas panggang mengikuti Fournée. Jalankan dari jadwal oven supaya stoknya ikut tercatat.");
+      if (t.batch_id) throw new Oops("Tugas membuat roti mengikuti Jadwal Produksi. Jalankan dari sana supaya stoknya ikut tercatat.");
       if (t.status === to) return;
       await q("update tasks set status=$2, done_at = case when $2='beres' then now() else null end where id=$1", [id, to]);
-      if (to === "beres") await notify(q, s.shopId, [{ kind: "tugas_beres", title: `${s.name} menyelesaikan: ${t.title}`, href: "/dapur/brigade", dedupe: `beres:${id}:${Date.now()}`, except: s.memberId }]);
+      if (to === "beres") await notify(q, s.shopId, [{ kind: "tugas_beres", title: `${s.name} menyelesaikan: ${t.title}`, href: "/dapur/tim", dedupe: `beres:${id}:${Date.now()}`, except: s.memberId }]);
     });
     done();
     return undefined;
@@ -122,32 +122,36 @@ export async function switchRole(memberId: string): Promise<Result> {
 
 /* ---------- Pengaturan ---------- */
 
-const Settings = z.object({
-  name: v.name("Nama toko", 60),
-  tagline: v.optional(120),
-  phone: v.phone,
-  address: v.optional(200),
-  city: v.optional(60),
-  instagram: z.string().trim().max(40).transform((s) => s.replace(/^@/, "")),
-  kitchenOpen: v.time, kitchenClose: v.time, storeOpen: v.time, storeClose: v.time,
-  closedDays: z.array(v.int("Hari", 0, 6)).max(6, "Toko perlu buka minimal satu hari."),
-  wagePerHour: v.int("Upah per jam", 0, 1_000_000),
-  energyPerHour: v.int("Biaya oven per jam", 0, 1_000_000),
-  lossPct: v.decimal("Susut bahan", 0, 50),
-  marginPct: v.decimal("Target untung", 0, 500),
-  appFeePct: v.decimal("Komisi aplikasi", 0, 60),
-  deliveryFee: v.int("Ongkos antar", 0, 1_000_000),
-}).refine((d) => d.kitchenOpen < d.kitchenClose, { message: "Jam dapur tutup harus setelah jam mulai." }).refine((d) => d.storeOpen < d.storeClose, { message: "Jam toko tutup harus setelah jam buka." });
+const Day = z.object({ open: v.time, close: v.time, off: z.boolean() });
+const Profile = z.object({ name: v.name("Nama toko", 60), tagline: v.optional(120), phone: v.phone, address: v.optional(200), city: v.optional(60), instagram: z.string().trim().max(40).transform((s) => s.replace(/^@/, "")) });
+const Times = z.object({ kitchenOpen: v.time, kitchenClose: v.time, hours: z.array(Day).length(7) })
+  .refine((d) => d.kitchenOpen < d.kitchenClose, { message: "Jam dapur tutup harus setelah jam mulai." })
+  .refine((d) => d.hours.every((h) => h.off || h.open < h.close), { message: "Jam toko tutup harus setelah jam buka." })
+  .refine((d) => d.hours.some((h) => !h.off), { message: "Toko perlu buka minimal satu hari." });
+const Discount = z.object({ auto: z.boolean(), start: v.int("Mulai diskon", 15, 90), from: v.int("Diskon awal", 5, 90), to: v.int("Diskon paling besar", 5, 90) }).refine((d) => d.from <= d.to, { message: "Diskon paling besar tidak boleh di bawah diskon awal." });
+const Costs = z.object({
+  wagePerHour: v.int("Upah per jam", 0, 1_000_000), energyPerHour: v.int("Biaya oven per jam", 0, 1_000_000), lossPct: v.decimal("Bahan terbuang", 0, 50), marginPct: v.decimal("Target untung", 0, 500),
+  rentMonth: v.int("Biaya tempat", 0, 1_000_000_000), piecesMonth: v.int("Roti terjual sebulan", 0, 1_000_000),
+}).refine((d) => !d.rentMonth || d.piecesMonth > 0, { message: "Isi perkiraan roti terjual sebulan supaya biaya tempat bisa dibagi." });
 
-export async function saveSettings(input: unknown): Promise<Result> {
+/** Setiap bagian pengaturan disimpan sendiri-sendiri. */
+export async function saveSettings(part: "toko" | "jam" | "diskon" | "biaya", input: unknown): Promise<Result> {
   return run(async () => {
     const s = await guard("pemilik");
-    const d = Settings.parse(input);
-    await q(
-      `update shops set name=$2, tagline=$3, phone=$4, address=$5, city=$6, instagram=$7, kitchen_open=$8, kitchen_close=$9, store_open=$10, store_close=$11, closed_days=$12,
-       wage_per_hour=$13, energy_per_hour=$14, loss_pct=$15, margin_pct=$16, app_fee_pct=$17, delivery_fee=$18 where id=$1`,
-      [s.shopId, d.name, d.tagline, d.phone, d.address, d.city, d.instagram, d.kitchenOpen, d.kitchenClose, d.storeOpen, d.storeClose, [...new Set(d.closedDays)].sort().join(","), d.wagePerHour, d.energyPerHour, d.lossPct, d.marginPct, d.appFeePct, d.deliveryFee],
-    );
+    const set = (cols: string, vals: unknown[]) => q(`update shops set ${cols} where id=$1`, [s.shopId, ...vals]);
+    if (part === "toko") {
+      const d = Profile.parse(input);
+      await set("name=$2, tagline=$3, phone=$4, address=$5, city=$6, instagram=$7", [d.name, d.tagline, d.phone, d.address, d.city, d.instagram]);
+    } else if (part === "jam") {
+      const d = Times.parse(input);
+      await set("kitchen_open=$2, kitchen_close=$3, hours=$4::text::jsonb", [d.kitchenOpen, d.kitchenClose, JSON.stringify(d.hours)]);
+    } else if (part === "diskon") {
+      const d = Discount.parse(input);
+      await set("disc_auto=$2, disc_start=$3, disc_from=$4, disc_to=$5", [d.auto, d.start, d.from, d.to]);
+    } else if (part === "biaya") {
+      const d = Costs.parse(input);
+      await set("wage_per_hour=$2, energy_per_hour=$3, loss_pct=$4, margin_pct=$5, rent_month=$6, pieces_month=$7", [d.wagePerHour, d.energyPerHour, d.lossPct, d.marginPct, d.rentMonth, d.piecesMonth]);
+    } else throw new Oops("Bagian pengaturan tidak dikenal.");
     revalidatePath("/", "layout");
     return undefined;
   }, "Pengaturan tersimpan");
@@ -221,7 +225,7 @@ export async function muteNotifs(kinds: string[]): Promise<Result> {
   }, "Pilihan notifikasi tersimpan");
 }
 
-/* ---------- Enseigne ---------- */
+/* ---------- Website toko ---------- */
 
 export async function saveSite(input: unknown): Promise<Result> {
   return run(async () => {

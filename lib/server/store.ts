@@ -1,52 +1,52 @@
 import "server-only";
 import { cache } from "react";
-import { artSrc } from "../core/art";
 import { discounted } from "../core/freshness";
-import { startOfDay, iso, DAY } from "../core/time";
+import { cleanHours, lastOpen, type Hours } from "../core/hours";
+import { startOfDay, iso, ms, DAY, MIN } from "../core/time";
 import { cleanDoc, type SiteDoc } from "../core/site";
 import { getDb, one, q } from "./db";
+import { photo, shelfNow } from "./queries";
 import { DEMO, ensureDemo } from "./seed";
 
-export type StoreProduct = { id: string; name: string; category: string; description: string; price: number; image: string; stock: number; leadHours: number };
-export type StoreInfo = { name: string; slug: string; tagline: string; phone: string; address: string; city: string; instagram: string; storeOpen: string; storeClose: string; closedDays: number[]; deliveryFee: number };
+export type Cheap = { lotId: string; qty: number; price: number; pct: number; until: string };
+/** `stock` hanya roti harga biasa. Roti yang sama dengan harga hemat ada di `cheap`. */
+export type StoreProduct = { id: string; name: string; category: string; description: string; price: number; image: string; stock: number; leadHours: number; cheap: Cheap[] };
+export type StoreInfo = { name: string; slug: string; tagline: string; phone: string; address: string; city: string; instagram: string; hours: Hours };
 export type StoreData = {
   shop: StoreInfo;
   products: StoreProduct[];
-  /** Roti yang akan keluar oven hari ini. */
-  outOfOven: { name: string; image: string; qty: number; at: string; state: string }[];
-  surplus: { lotId: string; productId: string; name: string; image: string; qty: number; price: number; was: number; pct: number; until: string }[];
+  /** Roti yang siap hari ini, dari Jadwal Produksi. Setelah jam terakhir lewat, daftarnya pindah ke hari berikutnya. Roti yang seluruhnya milik pesanan tidak ikut. */
+  outOfOven: { id: string; name: string; image: string; at: string; state: string }[];
 };
-type ShopRow = { id: string; name: string; slug: string; tagline: string; phone: string; address: string; city: string; instagram: string; store_open: string; store_close: string; closed_days: string; delivery_fee: number };
+type ShopRow = { id: string; name: string; slug: string; tagline: string; phone: string; address: string; city: string; instagram: string; hours: unknown };
 
-export const closedList = (s: string) => s.split(",").filter(Boolean).map(Number);
-const photo = (r: { image_id: string | null; art: string }) => (r.image_id ? `/api/gambar/${r.image_id}` : artSrc(r.art));
 
 export async function storeData(shopId: string): Promise<StoreData> {
-  const s = (await one<ShopRow>("select id, name, slug, tagline, phone, address, city, instagram, store_open, store_close, closed_days, delivery_fee from shops where id=$1", [shopId]))!;
+  const s = (await one<ShopRow>("select id, name, slug, tagline, phone, address, city, instagram, hours from shops where id=$1", [shopId]))!;
   const today = startOfDay(Date.now());
-  const [products, bakes, lots] = await Promise.all([
-    q<{ id: string; name: string; category: string; description: string; price: number; art: string; image_id: string | null; lead_hours: number; stock: number }>(
-      `select p.id, p.name, p.category, p.description, p.price, p.art, p.image_id, p.lead_hours,
-        coalesce((select sum(l.qty) from product_lots l where l.product_id=p.id and l.best_until > now() and l.discount_pct=0),0)::int as stock
-       from products p where p.shop_id=$1 and p.visible and not p.archived order by p.created_at`,
-      [shopId],
+  const [products, bakes, shelf] = await Promise.all([
+    q<{ id: string; name: string; category: string; description: string; price: number; art: string; image_id: string | null; lead_hours: number }>(
+      "select id, name, category, description, price, art, image_id, lead_hours from products where shop_id=$1 and visible and not archived order by created_at, id", [shopId]),
+    q<{ batch: string; id: string; name: string; art: string; image_id: string | null; qty: number; at: string; status: string }>(
+      `select b.id as batch, b.product_id as id, p.name, p.art, p.image_id, coalesce(b.good_qty, b.qty) as qty, b.ready_at as at, b.status from batches b join products p on p.id=b.product_id
+       where b.shop_id=$1 and b.status<>'batal' and p.visible and not p.archived and coalesce(b.good_qty, b.qty) > 0 and b.ready_at >= $2::timestamptz and b.ready_at < $3::timestamptz order by b.ready_at, b.id limit 40`,
+      [shopId, iso(today), iso(today + 2 * DAY)],
     ),
-    q<{ name: string; art: string; image_id: string | null; qty: number; bake_end: string; status: string }>(
-      `select p.name, p.art, p.image_id, b.qty, b.bake_end, b.status from batches b join products p on p.id=b.product_id
-       where b.shop_id=$1 and b.status<>'batal' and p.visible and b.bake_end >= $2::timestamptz and b.bake_end < $3::timestamptz order by b.bake_end limit 10`,
-      [shopId, iso(today), iso(today + DAY)],
-    ),
-    q<{ id: string; product_id: string; name: string; art: string; image_id: string | null; qty: number; price: number; discount_pct: number; best_until: string }>(
-      `select l.id, l.product_id, p.name, p.art, p.image_id, l.qty, p.price, l.discount_pct, l.best_until from product_lots l join products p on p.id=l.product_id
-       where l.shop_id=$1 and l.qty>0 and l.discount_pct>0 and l.best_until > now() and p.visible order by l.best_until`,
-      [shopId],
-    ),
+    shelfNow(shopId),
   ]);
+  const now = Date.now(), hours = cleanHours(s.hours);
+  const stock = (id: string) => (shelf.normal.get(id) ?? 0) + shelf.cheap.filter((l) => l.product_id === id).reduce((a, l) => a + l.qty, 0);
+  const open = bakes.filter((b) => (b.status === "selesai" ? stock(b.id) > 0 : ms(b.at) > now - 5 * MIN && b.qty > (shelf.booked.get(b.batch) ?? 0)));
+  const split = (d: number) => open.filter((b) => ms(b.at) >= today + d * DAY && ms(b.at) < today + (d + 1) * DAY);
+  const day = split(0).some((b) => b.status !== "selesai") ? split(0) : split(1).length ? split(1) : split(0);
   return {
-    shop: { name: s.name, slug: s.slug, tagline: s.tagline, phone: s.phone, address: s.address, city: s.city, instagram: s.instagram, storeOpen: s.store_open, storeClose: s.store_close, closedDays: closedList(s.closed_days), deliveryFee: s.delivery_fee },
-    products: products.map((p) => ({ id: p.id, name: p.name, category: p.category, description: p.description, price: p.price, image: photo(p), stock: p.stock, leadHours: p.lead_hours })),
-    outOfOven: bakes.map((b) => ({ name: b.name, image: photo(b), qty: b.qty, at: b.bake_end, state: b.status })),
-    surplus: lots.map((l) => ({ lotId: l.id, productId: l.product_id, name: l.name, image: photo(l), qty: l.qty, price: discounted(l.price, l.discount_pct), was: l.price, pct: l.discount_pct, until: l.best_until })),
+    shop: { name: s.name, slug: s.slug, tagline: s.tagline, phone: s.phone, address: s.address, city: s.city, instagram: s.instagram, hours },
+    products: products.map((p) => ({
+      id: p.id, name: p.name, category: p.category, description: p.description, price: p.price, image: photo(p), stock: shelf.normal.get(p.id) ?? 0, leadHours: p.lead_hours,
+      cheap: shelf.cheap.filter((l) => l.product_id === p.id).map((l) => ({ lotId: l.id, qty: l.qty, price: discounted(l.price, l.discount_pct), pct: l.discount_pct, until: iso(lastOpen(hours, ms(l.sell_until))) })).filter((l) => ms(l.until) > now),
+    })),
+    // Jadwal yang seharusnya sudah selesai tetapi belum ditandai tidak ditampilkan dengan jam yang sudah lewat.
+    outOfOven: day.slice(0, 16).map((b) => ({ id: b.id, name: b.name, image: photo(b), at: b.at, state: b.status })),
   };
 }
 
