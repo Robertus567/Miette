@@ -3,7 +3,7 @@ import { Bike, LoaderCircle, MessageCircle, Minus, Plus, ShoppingBag } from "luc
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { rupiah, waLink } from "@/lib/core/format";
-import { DAY, MIN, atClock, clock, ms, relDay, startOfDay, weekday, when } from "@/lib/core/time";
+import { DAY, MIN, atClock, clock, ms, relDay, startOfDay, weekday, whenIn } from "@/lib/core/time";
 import { placeOrder } from "@/lib/actions/public";
 import type { StoreData } from "@/lib/server/store";
 import { useMounted } from "@/components/ui";
@@ -11,6 +11,9 @@ import { useCart } from "./cart";
 
 const inp = "w-full min-h-12 rounded-(--rs) border-[1.5px] border-(--line) bg-white px-3.5 py-2.5 text-(--ink) placeholder:text-(--mutedink) focus:border-(--brand) focus:outline-none focus:ring-4 focus:ring-(--ring)";
 const L = ({ t, children, full }: { t: string; children: React.ReactNode; full?: boolean }) => <label className={`block ${full ? "@2xl:col-span-2" : ""}`}><span className="mb-1.5 block font-semibold">{t}</span>{children}</label>;
+
+/** Di HP, formulir yang panjang berganti menjadi kartu pendek. Kartunya harus tetap terlihat. */
+const tampil = (el: HTMLElement | null) => el?.scrollIntoView({ block: "center" });
 
 /** Jam ambil dibuat dari jam buka toko, jadi pilihan yang mustahil tidak pernah muncul. */
 function slotsFor(shop: StoreData["shop"], now: number) {
@@ -41,9 +44,9 @@ export function OrderForm({ data, onDone }: { data: StoreData; onDone?: () => vo
     setBusy(false);
   };
   if (done) return (
-    <div className="rounded-(--r) bg-(--card) p-6 text-(--ink) @2xl:p-9" role="status">
+    <div ref={tampil} className="scroll-my-28 rounded-(--r) bg-(--card) p-6 text-(--ink) @2xl:p-9" role="status">
       <h3 className="s-judul text-[clamp(1.7rem,1.3rem+2cqi,2.5rem)]">Pesananmu sudah masuk</h3>
-      <p className="mt-2 max-w-[52ch]">Kode <b className="font-bold">{done.code}</b>, total {rupiah(done.total)}. {f.method === "antar" ? "Diantar" : "Diambil"} {when(done.due)}. Simpan halaman pelacakan untuk melihat rotinya masuk oven sampai siap.</p>
+      <p className="mt-2 max-w-[52ch]">Kode <b className="font-bold">{done.code}</b>, total {rupiah(done.total)}. {f.method === "antar" ? "Diantar" : "Diambil"} {whenIn(done.due)}. Simpan halaman pelacakan untuk melihat rotinya masuk oven sampai siap.</p>
       <div className="mt-5 flex flex-wrap gap-2.5"><Link href={`/toko/${shop.slug}/lacak/${done.code}`} className="s-btn">Lacak pesanan</Link>{shop.phone && <a className="s-btn s-btn-2" target="_blank" rel="noopener" href={waLink(shop.phone, `Halo ${shop.name}, saya ${f.customer}. Saya baru memesan lewat website dengan kode ${done.code}.`)}><MessageCircle size={20} />Kabari toko</a>}<button type="button" className="s-btn s-btn-2" onClick={() => { setDone(null); onDone?.(); }}>Selesai</button></div>
     </div>
   );
@@ -65,7 +68,7 @@ export function OrderForm({ data, onDone }: { data: StoreData; onDone?: () => vo
         <div className="grid grid-cols-2 gap-2 @2xl:col-span-2">{(["ambil", "antar"] as const).map((m) => <button key={m} type="button" aria-pressed={f.method === m} onClick={() => setF({ ...f, method: m })} className="flex min-h-12 items-center justify-center gap-2 rounded-(--rs) border-[1.5px] border-(--line) px-2 font-semibold aria-pressed:border-(--brand) aria-pressed:bg-(--brand) aria-pressed:text-(--onbrand)">{m === "ambil" ? <ShoppingBag size={19} /> : <Bike size={20} />}{m === "ambil" ? "Ambil di toko" : "Diantar"}</button>)}</div>
         <L t="Hari"><select className={inp} value={cur?.d ?? ""} onChange={(e) => setDay(Number(e.target.value))}>{days.map((x) => <option key={x.d} value={x.d}>{relDay(x.d, now)}</option>)}</select></L>
         <L t="Jam"><select className={inp} value={due || ""} onChange={(e) => setTime(Number(e.target.value))}>{cur?.t.map((t) => <option key={t} value={t}>{clock(t)}</option>)}</select></L>
-        {until !== null && due > until && <p className="rounded-(--rs) bg-[#fff1cc] px-4 py-3 leading-snug text-[#5a3c00] @2xl:col-span-2">Roti hemat harus diambil sebelum {when(until)}. Pilih jam yang lebih awal, atau pisahkan pesanannya.</p>}
+        {until !== null && due > until && <p className="rounded-(--rs) bg-[#fff1cc] px-4 py-3 leading-snug text-[#5a3c00] @2xl:col-span-2">Roti hemat harus diambil sebelum {whenIn(until)}. Pilih jam yang lebih awal, atau pisahkan pesanannya.</p>}
         {f.method === "antar" && <L t="Alamat pengantaran" full><textarea className={inp} rows={2} maxLength={200} value={f.address} required autoComplete="street-address" onChange={(e) => setF({ ...f, address: e.target.value })} /></L>}
         <L t="Catatan" full><textarea className={inp} rows={2} maxLength={400} value={f.note} placeholder="Tulisan di kue, alergi, atau permintaan lain" onChange={(e) => setF({ ...f, note: e.target.value })} /></L>
         <input className="absolute -left-[9999px]" tabIndex={-1} autoComplete="off" aria-hidden="true" name="website" value={f.website} onChange={(e) => setF({ ...f, website: e.target.value })} />

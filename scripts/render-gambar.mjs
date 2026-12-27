@@ -49,7 +49,12 @@ window.shoot = (set, key) => {
   const m = new THREE.Vector3(); let far = 0; cam.updateMatrixWorld();
   o.traverse((x) => { if (!x.isMesh) return; const g = x.geometry.attributes.position; for (let i = 0; i < g.count; i += 5) { m.fromBufferAttribute(g, i).applyMatrix4(x.matrixWorld).project(cam); far = Math.max(far, Math.abs(m.x), Math.abs(m.y)); } });
   cam.zoom = 0.84 / far; cam.updateProjectionMatrix(); r.render(s, cam);
-  return r.domElement.toDataURL("image/webp", 0.9);
+  // Bayangan dipudarkan di dekat tepi supaya tidak terlihat terpotong. Bendanya sendiri tidak disentuh.
+  const W = r.domElement.width, cv = document.createElement("canvas"); cv.width = cv.height = W; const x = cv.getContext("2d"); x.drawImage(r.domElement, 0, 0);
+  const im = x.getImageData(0, 0, W, W), a = im.data, F = W * 0.16;
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const k = (j * W + i) * 4 + 3; if (a[k] > 235 || !a[k]) continue; const t = Math.min(1, Math.min(i, j, W - 1 - i, W - 1 - j) / F); a[k] *= t * t * (3 - 2 * t); }
+  x.putImageData(im, 0, 0);
+  return cv.toDataURL("image/webp", 0.9);
 };`;
 const out = await build({ stdin: { contents: entry, resolveDir: process.cwd(), loader: "ts" }, bundle: true, write: false, format: "iife", alias: { "@": process.cwd() } });
 const SETS = {
