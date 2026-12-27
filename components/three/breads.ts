@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { ArtKey } from "@/lib/core/art";
+import { bake, crust, group, mesh, solid } from "./kit";
 
 /**
  * Semua roti dibentuk dengan rumus, tanpa berkas model dari luar. Warna kerak ditulis per titik:
@@ -21,26 +22,13 @@ const CRUST = { pale: col("#f3c983"), light: col("#e5a04a"), gold: col("#cc7a2a"
 const CREAM = "#fff6e2";
 const CHOCO = "#4a2616";
 
-const crust = (rough = 0.6) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough });
-const solid = (c: string, rough = 0.6, extra: THREE.MeshPhysicalMaterialParameters = {}) => new THREE.MeshPhysicalMaterial({ color: c, roughness: rough, ...extra });
-const mesh = (g: THREE.BufferGeometry, m: THREE.Material, p: [number, number, number] = [0, 0, 0], r: [number, number, number] = [0, 0, 0], s: number | [number, number, number] = 1) => {
-  const o = new THREE.Mesh(g, m);
-  o.position.set(...p);
-  o.rotation.set(...r);
-  if (typeof s === "number") o.scale.setScalar(s);
-  else o.scale.set(...s);
-  o.castShadow = true;
-  o.receiveShadow = true;
-  return o;
-};
-const group = (...o: THREE.Object3D[]) => {
-  const g = new THREE.Group();
-  g.add(...o);
-  return g;
-};
+/** Kerapatan titik. Diturunkan saat roti dibuat untuk ruang 3D yang berisi banyak benda. */
+let detail = 1;
 
 /** Permukaan dari fungsi (u, v) -> titik dan warna. */
 function surface(nu: number, nv: number, f: (u: number, w: number) => { p: V; c: THREE.Color }, flip = false) {
+  nu = Math.max(6, Math.round(nu * detail));
+  nv = Math.max(10, Math.round(nv * detail));
   const pos: number[] = [];
   const colr: number[] = [];
   const idx: number[] = [];
@@ -448,10 +436,16 @@ const MAKE: Record<ArtKey, () => THREE.Group> = {
   },
 };
 
-const cache = new Map<ArtKey, THREE.Group>();
-/** Salinan ringan: geometri dan bahan dipakai bersama. */
-export function makeBread(key: ArtKey): THREE.Group {
-  if (!cache.has(key)) cache.set(key, MAKE[key]());
-  return cache.get(key)!.clone(true);
+const cache = new Map<string, THREE.Group>();
+/** Salinan ringan: geometri dan bahan dipakai bersama. `light` memakai titik lebih sedikit untuk ruang 3D. */
+export function makeBread(key: ArtKey, light = false): THREE.Group {
+  const id = `${key}${light ? ":ringan" : ""}`;
+  if (!cache.has(id)) {
+    detail = light ? 0.42 : 1;
+    const g = MAKE[key]();
+    detail = 1;
+    cache.set(id, light ? bake(g) : g);
+  }
+  return cache.get(id)!.clone(true);
 }
-export { strawberry, domeGeo, surface, sweep, solid, mesh, group, mix, noise, smooth };
+export { strawberry, domeGeo, surface, sweep, noise, smooth, v, col };
