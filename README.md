@@ -6,6 +6,8 @@ Ruang kerja digital untuk UMKM bakery. Miette menyatukan pesanan, jadwal oven, s
 
 Dibuat untuk ITC 9.0, bidang Web Development, sektor **Digitalisasi UMKM & Ekonomi Lokal**.
 
+**Buka aplikasinya: [miette-bake.vercel.app](https://miette-bake.vercel.app)**
+
 ![Beranda Miette](public/cuplikan/beranda.webp)
 
 ## Masalah yang diselesaikan
@@ -45,7 +47,7 @@ Ditambah notifikasi 16 jenis yang mengikuti izin penerimanya, asisten AI, kalkul
 | Baker | `bagas.kenanga` | `remahroti9` |
 | Kasir | `nadia.kenanga` | `remahroti9` |
 
-Akun ini memakai toko contoh **Kenanga Boulangerie** yang disusun ulang setiap hari. Website tokonya ada di `/toko/kenanga`. Tombol **Coba sebagai pemilik bakery** di beranda membuat salinan pribadi tanpa akun, yang terhapus setelah 2 hari.
+Akun ini memakai toko contoh **Kenanga Boulangerie** yang disusun ulang setiap hari. Website tokonya ada di [miette-bake.vercel.app/toko/kenanga](https://miette-bake.vercel.app/toko/kenanga). Tombol **Coba sebagai pemilik bakery** di beranda membuat salinan pribadi tanpa akun, yang terhapus setelah 2 hari.
 
 Alur yang disarankan:
 
