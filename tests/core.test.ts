@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { costOf, pricesFor, roundUp, verdict } from "../lib/core/pricing";
 import { discounted, freshness, suggestBake, suggestDiscount } from "../lib/core/freshness";
 import { findClashes, planLoads, PACKING, type Demand } from "../lib/core/oven";
+import { coverage } from "../lib/core/coverage";
 import { mergeNeeds, scaleRecipe, takeFefo } from "../lib/core/stock";
 import { bakerPercent, scaleTo } from "../lib/core/baker";
 import { parseChat } from "../lib/core/parseChat";
@@ -118,4 +119,11 @@ test("baca chat tanpa AI", () => {
   assert.equal(d.phone, "081234567890");
   assert.deepEqual(d.items.sort((a, b) => a.productId.localeCompare(b.productId)), [{ productId: "c", qty: 12 }, { productId: "s", qty: 2 }]);
   assert.equal(d.dueAt, T("2027-01-06T15:00:00"));
+});
+
+test("kecukupan: roti yang sudah tidak segar saat diambil tidak dihitung", () => {
+  const items = [{ id: "i1", orderId: "o1", productId: "c", qty: 10, dueAt: 100 }, { id: "i2", orderId: "o2", productId: "c", qty: 10, dueAt: 300 }];
+  const c = coverage(items, [{ productId: "c", qty: 12, bestUntil: 200 }], [{ productId: "c", qty: 5, readyAt: 250, freshUntil: 900 }, { productId: "c", qty: 50, readyAt: 50, freshUntil: 90 }]);
+  assert.deepEqual(c.get("i1"), { shelf: 10, coming: 0, missing: 0 });
+  assert.deepEqual(c.get("i2"), { shelf: 0, coming: 5, missing: 5 });
 });
