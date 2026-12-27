@@ -225,7 +225,7 @@ export function createRoom(host: HTMLElement, o: RoomOptions) {
       probe.position.copy(home.t).addScaledVector(home.dir, d);
       probe.lookAt(home.t);
       probe.updateMatrixWorld();
-      const ok = corners.every((c) => { v.copy(c).project(probe); return Math.abs(v.x) < pad && Math.abs(v.y) < (portrait ? 0.8 : 0.9); });
+      const ok = corners.every((c) => { v.copy(c).project(probe); return Math.abs(v.x) < pad && Math.abs(v.y) < (o.preview ? 0.82 : portrait ? 0.8 : 0.9); });
       if (ok) hi = d;
       else lo = d;
     }

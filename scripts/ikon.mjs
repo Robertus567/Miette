@@ -1,0 +1,20 @@
+// Membuat app/icon.svg, ikon Apple, dan gambar berbagi dari lambang di components/brand.tsx.
+import { createRequire } from "node:module";
+import { readFileSync, writeFileSync } from "node:fs";
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Mark } from "../components/brand";
+const { chromium } = createRequire(import.meta.url)("playwright");
+const svg = renderToStaticMarkup(h(Mark, { size: 64 })).replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"').replace(/ class="[^"]*"/, "");
+writeFileSync("app/icon.svg", svg);
+const b64 = (f) => readFileSync(f).toString("base64");
+const b = await chromium.launch(), p = await b.newPage();
+await p.setViewportSize({ width: 180, height: 180 });
+await p.setContent(`<body style="margin:0;background:#ffd56b;display:grid;place-items:center;height:180px">${svg.replace('width="64" height="64"', 'width="148" height="148"')}`);
+await p.screenshot({ path: "app/apple-icon.png" });
+await p.setViewportSize({ width: 1200, height: 630 });
+const scallop = Array.from({ length: 14 }, (_, i) => `<i style="width:86px;height:70px;border-radius:0 0 43px 43px;background:${i % 2 ? "#fff" : "#2f4fb5"}"></i>`).join("");
+await p.setContent(`<style>@font-face{font-family:Y;src:url(data:font/woff2;base64,${b64("node_modules/@fontsource/yeseva-one/files/yeseva-one-latin-400-normal.woff2")})}@font-face{font-family:H;src:url(data:font/woff2;base64,${b64("node_modules/@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2")});font-weight:100 900}body{margin:0;width:1200px;height:630px;background:#ffd56b;color:#1b2550;position:relative;overflow:hidden}i{display:block}</style><div style="display:flex">${scallop}</div><div style="position:absolute;left:76px;top:158px;font:80px/1.06 Y;width:760px">Untung bakery sering hilang sebesar remah.</div><div style="position:absolute;left:80px;bottom:52px;font:600 32px H;display:flex;align-items:center;gap:16px">${svg.replace('width="64" height="64"', 'width="66" height="66"')}Miette, ruang kerja untuk bakery kecil</div><img style="position:absolute;right:10px;top:110px;width:470px" src="data:image/webp;base64,${b64("public/orang/baker.webp")}">`);
+await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(400);
+await p.screenshot({ path: "app/opengraph-image.png" });
+await b.close();

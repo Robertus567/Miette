@@ -4,7 +4,8 @@ import { artSrc } from "../core/art";
 import { discounted } from "../core/freshness";
 import { startOfDay, iso, DAY } from "../core/time";
 import { cleanDoc, type SiteDoc } from "../core/site";
-import { one, q } from "./db";
+import { getDb, one, q } from "./db";
+import { DEMO, ensureDemo } from "./seed";
 
 export type StoreProduct = { id: string; name: string; category: string; description: string; price: number; image: string; stock: number; leadHours: number };
 export type StoreInfo = { name: string; slug: string; tagline: string; phone: string; address: string; city: string; instagram: string; storeOpen: string; storeClose: string; closedDays: number[]; deliveryFee: number };
@@ -50,6 +51,7 @@ export async function storeData(shopId: string): Promise<StoreData> {
 }
 
 export const publicStore = cache(async (slug: string): Promise<{ doc: SiteDoc; data: StoreData; shopId: string } | null> => {
+  if (slug === DEMO.slug) await ensureDemo(await getDb());
   const s = await one<{ id: string; site_live: unknown }>("select id, site_live from shops where slug=$1 and published_at is not null", [slug]);
   const doc = s && cleanDoc(s.site_live);
   if (!s || !doc) return null;

@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { DAY, HOUR, MIN, addDays, atClock, dayKey, iso, minuteOfDay, startOfDay } from "../core/time";
 import { discounted } from "../core/freshness";
 import { sum } from "../core/format";
+import { costOf, type CostInput } from "../core/pricing";
 import { PRESETS } from "../core/perms";
 import { makeBlock, type SiteDoc } from "../core/site";
 import { insertMany, type Q, type Row } from "./db";
@@ -56,6 +57,16 @@ const PRODUCTS: Prod[] = [
   P("kukis", "Kukis Cokelat Garam", "Kue kering", "kukis", 14000, "Pinggir garing, tengah kenyal, ditabur garam laut.", [24, 12, 25, 30, 12, 15, 175, 40, 400, 168, 0, 15], { terigu2: 620, mentega: 340, gula: 260, aren: 180, telur: 3, cokelat: 380, garam: 8 }),
   P("macaron", "Macaron Isi Enam", "Kue kering", "macaron", 78000, "Enam keping: frambos, pistachio, dan vanila.", [6, 2, 60, 40, 15, 60, 145, 90, 4500, 96, 24, 2], { almond: 300, telur: 5, gula: 380, mentega: 180 }),
 ];
+
+export type MenuItem = { key: string; name: string; art: string; price: number; cost: CostInput; recipe: { key: string; name: string; unit: string; qty: number; unitCost: number }[]; spec: { pcsPerTray: number; prepMin: number; proofMin: number; bakeMin: number; coolMin: number; temp: number; shelf: number } };
+/** Resep toko contoh untuk peraga di halaman publik. Angkanya sama dengan yang muncul di mode coba. */
+export const demoMenu = (keys: string[]): MenuItem[] => keys.map((k) => {
+  const p = PRODUCTS.find((x) => x.key === k)!;
+  const recipe = Object.entries(p.recipe).map(([key, qty]) => { const i = INGREDIENTS.find((x) => x[0] === key)!; return { key, name: i[1], unit: i[3], qty, unitCost: i[5] }; });
+  return { key: k, name: p.name, art: p.art, price: p.price, recipe, spec: { pcsPerTray: p.tray, prepMin: p.prep, proofMin: p.proof, bakeMin: p.bake, coolMin: p.cool, temp: p.temp, shelf: p.shelf },
+    cost: { materials: sum(recipe, (r) => r.qty * r.unitCost), yield: p.y, laborMin: p.labor, wagePerHour: 17000, bakeMin: p.bake, ovenLoads: Math.ceil(Math.ceil(p.y / p.tray) / 4), energyPerHour: 11000, packaging: p.pack, lossPct: 4 } };
+});
+export const menuCost = (m: MenuItem) => costOf(m.cost);
 
 const pseudo = (seed: number) => {
   let s = seed;
