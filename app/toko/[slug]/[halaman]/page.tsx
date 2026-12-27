@@ -13,6 +13,7 @@ export async function generateMetadata(p: P): Promise<Metadata> {
   const r = await find(p);
   return { title: { absolute: r ? `${r.page.title}, ${r.data.shop.name}` : "Halaman tidak ditemukan" } };
 }
+export const dynamic = "force-dynamic";
 export default async function Page(p: P) {
   const r = await find(p);
   if (!r) notFound();

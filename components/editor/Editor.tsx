@@ -4,7 +4,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import { ArrowLeft, ChevronDown, ChevronUp, CopyPlus, ExternalLink, FileText, GripVertical, LayoutPanelTop, Monitor, Palette, Pencil, Plus, Redo2, Rows3, Smartphone, Tablet, Trash2, Undo2, X } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as PE, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cx, slugify } from "@/lib/core/format";
 import { BLOCKS, BLOCK_TYPES, CORNERS, FONTS, MAX_BLOCKS, MAX_PAGES, PALETTES, makeBlock, uid, type Block, type BlockType, type SiteDoc } from "@/lib/core/site";
 import type { StoreData } from "@/lib/server/store";
@@ -17,6 +17,14 @@ import { Button, Confirm, Dialog, Field, IconButton, Input, toast, useAct } from
 import { Inspector } from "./Inspector";
 import { useDoc } from "./useDoc";
 
+const TOKO = "__toko";
+/** Mengisi props lewat jalur seperti "items.2.title". */
+function setAt(o: Record<string, unknown>, path: string, value: string) {
+  const k = path.split("."), last = k.pop()!;
+  let x = o as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  for (const p of k) { x = x?.[p]; if (!x) return; }
+  x[last] = value;
+}
 type Panel = "widget" | "susunan" | "halaman" | "tema";
 const DEV = { hp: { w: 390, l: "HP", I: Smartphone }, tablet: { w: 820, l: "Tablet", I: Tablet }, pc: { w: 1280, l: "Komputer", I: Monitor } };
 const PANELS: { k: Panel; l: string; I: typeof Plus }[] = [{ k: "widget", l: "Widget", I: LayoutPanelTop }, { k: "susunan", l: "Susunan", I: Rows3 }, { k: "halaman", l: "Halaman", I: FileText }, { k: "tema", l: "Tema", I: Palette }];
@@ -29,7 +37,7 @@ export function Editor({ draft, data, slug: slug0, published: pub0, isNew }: { d
   const [dev, setDev] = useState<keyof typeof DEV>("pc"), [panel, setPanel] = useState<Panel>("widget");
   const [sheet, setSheet] = useState<Panel | "ubah" | null>(null), [pubOpen, setPubOpen] = useState(false);
   const [slug, setSlug] = useState(slug0), [published, setPublished] = useState(pub0);
-  const [side, setSide] = useState({ l: 300, r: 340 }), [drop, setDrop] = useState<number | null>(null);
+  const [drop, setDrop] = useState<number | null>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const page = doc.pages.find((p) => p.id === pageId) ?? doc.pages[0], block = page.blocks.find((b) => b.id === sel) ?? null;
 
@@ -43,13 +51,15 @@ export function Editor({ draft, data, slug: slug0, published: pub0, isNew }: { d
     pg((l) => l.toSpliced ? l.toSpliced(i, 0, b) : [...l.slice(0, i), b, ...l.slice(i)]);
     setSel(b.id); setSheet(null); show(b.id);
   };
+  const put = useCallback((id: string, path: string, value: string) => pg((l) => { const b = l.find((x) => x.id === id); if (b) setAt(b.props, path, value); }, `${id}.${path}`), [pg]);
+  const live = useMemo(() => ({ put }), [put]);
   const move = (id: string, to: number) => pg((l) => { const i = l.findIndex((b) => b.id === id); return i < 0 || to < 0 || to >= l.length ? l : arrayMove(l, i, to); });
   const dup = (b: Block) => { if (page.blocks.length >= MAX_BLOCKS) return; const c = { ...structuredClone(b), id: uid() }; pg((l) => { const i = l.findIndex((x) => x.id === b.id); return [...l.slice(0, i + 1), c, ...l.slice(i + 1)]; }); setSel(c.id); show(c.id); };
   const del = (id: string) => { pg((l) => l.filter((b) => b.id !== id)); setSel(null); setSheet(null); toast("Bagian dihapus", "ok", { sub: "Tekan Urungkan bila tidak sengaja." }); };
 
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
-      const typing = (e.target as HTMLElement).closest?.("input,textarea,select,dialog");
+      const typing = (e.target as HTMLElement).closest?.("input,textarea,select,dialog,[data-teks]");
       if ((e.ctrlKey || e.metaKey) && !typing) { const k = e.key.toLowerCase(); if (k === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); } if (k === "y") { e.preventDefault(); redo(); } }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); void save(); }
       if (e.key === "Escape" && !typing) setSel(null);
@@ -57,16 +67,6 @@ export function Editor({ draft, data, slug: slug0, published: pub0, isNew }: { d
     addEventListener("keydown", f);
     return () => removeEventListener("keydown", f);
   }, [undo, redo, save]);
-
-  // Menggeser garis di antara panel mengubah pembagian lebarnya.
-  const grab = (k: "l" | "r") => (e: PE<HTMLDivElement>) => {
-    const x0 = e.clientX, w0 = side[k], el = e.currentTarget;
-    el.setPointerCapture(e.pointerId);
-    const mv = (m: PointerEvent) => setSide((s) => ({ ...s, [k]: Math.min(460, Math.max(260, w0 + (k === "l" ? m.clientX - x0 : x0 - m.clientX))) }));
-    const up = () => { el.removeEventListener("pointermove", mv); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); };
-    el.addEventListener("pointermove", mv); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
-  };
-  const Bar = (k: "l" | "r") => <div role="separator" aria-orientation="vertical" aria-label="Geser untuk mengubah lebar panel" tabIndex={0} onPointerDown={grab(k)} onDoubleClick={() => setSide({ l: 300, r: 340 })} onKeyDown={(e) => { const d = e.key === "ArrowLeft" ? -20 : e.key === "ArrowRight" ? 20 : 0; if (d) setSide((s) => ({ ...s, [k]: Math.min(460, Math.max(260, s[k] + (k === "l" ? d : -d))) })); }} className="group hidden w-3 shrink-0 cursor-col-resize touch-none place-items-center lg:grid"><span className="h-14 w-1.5 rounded bg-line-deep group-hover:bg-bleu group-focus-visible:bg-bleu" /></div>;
 
   // Widget dan bagian bisa diseret ke kanvas dengan tetikus. Di layar sentuh cukup diketuk.
   const over = (e: React.DragEvent) => {
@@ -88,13 +88,14 @@ export function Editor({ draft, data, slug: slug0, published: pub0, isNew }: { d
   };
 
   const panelBody = (k: Panel): ReactNode => k === "widget" ? <Widgets onAdd={insert} /> : k === "susunan" ? <Order blocks={page.blocks} sel={sel} onSel={(id) => { setSel(id); show(id); if (innerWidth < 1024) setSheet("ubah"); }} onMove={(a, b) => pg((l) => arrayMove(l, a, b))} onDel={del} /> : k === "halaman" ? <Pages doc={doc} change={change} pageId={page.id} setPage={(id) => { setPageId(id); setSel(null); }} /> : <Theme doc={doc} change={change} />;
-  const edit = block && <><div className="mb-4 flex items-start justify-between gap-2"><div><h2 className="judul text-[1.35rem]">{BLOCKS[block.type].label}</h2><p className="leading-snug text-mute">{BLOCKS[block.type].hint}</p></div></div><Inspector key={block.id} b={block} set={(fn, key) => pg((l) => { const x = l.find((b) => b.id === block.id); if (x) fn(x); }, key)} /></>;
+  const edit = block && <><div className="mb-4 flex items-start justify-between gap-2"><div><h2 className="judul text-[1.35rem]">{BLOCKS[block.type].label}</h2><p className="leading-snug text-mute">{BLOCKS[block.type].hint}</p></div></div><Inspector key={block.id} b={block} doc={doc} shop={data.shop} set={(fn, key) => pg((l) => { const x = l.find((b) => b.id === block.id); if (x) fn(x); }, key)} /></>;
+  const info = sel === TOKO && <div className="grid gap-4"><div><h2 className="judul text-[1.35rem]">Kepala dan kaki halaman</h2><p className="leading-snug text-mute">Selalu tampil di semua halaman.</p></div><dl className="grid gap-3 rounded-2xl border border-line p-4">{[["Nama toko", data.shop.name], ["Alamat", [data.shop.address, data.shop.city].filter(Boolean).join(", ")], ["WhatsApp", data.shop.phone]].map(([k, v]) => <div key={k}><dt className="text-mute">{k}</dt><dd className="font-semibold break-words">{v || "Belum diisi"}</dd></div>)}</dl><p className="leading-snug text-mute">Isinya diambil dari data toko. Setelah diubah, website ikut berubah.</p><a href="/dapur/pengaturan?bagian=toko" target="_blank" rel="noopener" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-bleu-50 px-5 font-semibold text-bleu-600 hover:bg-bleu-100">Ubah data toko<ExternalLink size={18} /></a></div>;
   const tool = "grid size-11 place-items-center text-white hover:bg-white/15 disabled:opacity-35";
 
   return (
     <div className="flex h-dvh flex-col bg-milk" style={themeVars(doc)}>
       <header className="z-30 flex shrink-0 items-center gap-1 border-b border-line bg-white px-2 py-2 sm:gap-3 sm:px-4">
-        <Link href="/dapur/enseigne" className="flex min-h-11 items-center gap-2 rounded-xl px-2 font-semibold hover:bg-bleu-50" aria-label="Kembali ke ruang kerja"><ArrowLeft size={21} /><span className="hidden xl:inline"><Mark size={34} /></span></Link>
+        <Link href="/dapur/website" className="flex min-h-11 items-center gap-2 rounded-xl px-2 font-semibold hover:bg-bleu-50" aria-label="Kembali ke ruang kerja"><ArrowLeft size={21} /><span className="hidden xl:inline"><Mark size={34} /></span></Link>
         <div className="mr-auto min-w-0 leading-tight max-sm:hidden"><p className="truncate font-semibold">{data.shop.name}</p><button type="button" onClick={() => void save()} className={cx("text-left", state === "gagal" ? "font-semibold text-framboise-600" : "text-mute")}>{SAVE[state]}</button></div>
         <div className="flex rounded-xl bg-bleu-50 p-1 max-sm:mr-auto" role="group" aria-label="Ukuran layar">{(Object.keys(DEV) as (keyof typeof DEV)[]).map((k) => { const { I, l } = DEV[k]; return <button key={k} type="button" aria-label={l} aria-pressed={dev === k} onClick={() => setDev(k)} className="flex min-h-10 items-center gap-2 rounded-[9px] px-2.5 font-semibold text-mute aria-pressed:bg-white aria-pressed:text-bleu-600 aria-pressed:shadow-sm sm:px-3.5"><I size={20} /><span className="hidden xl:inline">{l}</span></button>; })}</div>
         <div className="flex max-sm:-mx-1.5"><IconButton label="Urungkan" disabled={!canUndo} onClick={undo}><Undo2 size={20} /></IconButton><IconButton label="Ulangi" disabled={!canRedo} onClick={redo}><Redo2 size={20} /></IconButton></div>
@@ -102,18 +103,17 @@ export function Editor({ draft, data, slug: slug0, published: pub0, isNew }: { d
         <Button onClick={() => setPubOpen(true)} className="max-sm:!px-3.5">Terbitkan</Button>
       </header>
       <div className="flex min-h-0 flex-1">
-        <aside className="hidden shrink-0 flex-col bg-white lg:flex" style={{ width: side.l }}>
+        <aside className="hidden w-[300px] shrink-0 flex-col border-r border-line bg-white lg:flex">
           <div className="grid grid-cols-4 border-b border-line" role="tablist">{PANELS.map(({ k, l, I }) => <button key={k} type="button" role="tab" aria-selected={panel === k} onClick={() => setPanel(k)} className="grid min-h-[4.2rem] place-content-center justify-items-center gap-0.5 border-b-[3px] border-transparent text-[0.98rem] font-semibold text-mute aria-selected:border-bleu aria-selected:text-bleu-600"><I size={21} />{l}</button>)}</div>
           <div className="gulir min-h-0 flex-1 overflow-y-auto p-4">{panelBody(panel)}</div>
         </aside>
-        {Bar("l")}
-        <div ref={canvas} className="gulir min-w-0 flex-1 overflow-y-auto p-3 pb-28 lg:px-2 lg:py-5" onDragOver={over} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null); }} onDrop={dropped} onClick={(e) => e.target === e.currentTarget && setSel(null)}>
+        <div ref={canvas} className="gulir min-w-0 flex-1 overflow-y-auto p-3 pb-28 lg:p-5" onDragOver={over} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null); }} onDrop={dropped} onClick={(e) => e.target === e.currentTarget && setSel(null)}>
           <Scaled width={DEV[dev].w}>
-            <div className="overflow-hidden rounded-2xl shadow-[0_6px_30px_rgb(27_37_80/0.12)]" onClickCapture={(e) => { const t = e.target as HTMLElement; if (t.closest("[data-alat]")) return; e.preventDefault(); e.stopPropagation(); const id = t.closest<HTMLElement>("[data-blok]")?.dataset.blok ?? null; setSel(id); }}>
-              <Site doc={doc} data={data} pageId={page.id} wrap={(b, node, i) => (
+            <div className="overflow-hidden rounded-2xl shadow-[0_6px_30px_rgb(27_37_80/0.12)]" onClickCapture={(e) => { const t = e.target as HTMLElement; if (t.closest("[data-alat]")) return; const id = t.closest<HTMLElement>("[data-blok]")?.dataset.blok ?? null; if (!t.closest("[data-teks]")) { e.preventDefault(); e.stopPropagation(); } const hal = t.closest<HTMLElement>("[data-hal]")?.dataset.hal; if (hal) { setPageId(hal); setSel(null); } else setSel(id ?? (t.closest("[data-toko]") ? TOKO : null)); }}>
+              <Site doc={doc} data={data} pageId={page.id} edit={live} wrap={(b, node, i) => (
                 <div key={b.id} data-blok={b.id} className="relative">
                   {drop === i && <DropLine top />}
-                  <div className="[&_*]:!cursor-pointer">{node}</div>
+                  <div className="[&_*:not([data-teks])]:!cursor-pointer">{node}</div>
                   <span className={cx("pointer-events-none absolute inset-0 z-10 border-[3px]", sel === b.id ? "border-bleu" : "border-transparent")} />
                   {sel === b.id && <div data-alat className="absolute top-2 right-2 z-20 flex origin-top-right overflow-hidden rounded-xl bg-ink shadow-lg" style={{ zoom: dev === "pc" ? 1.25 : 1 }}>
                     <span draggable onDragStart={(e) => { e.dataTransfer.setData("text/miette", b.id); e.dataTransfer.effectAllowed = "move"; }} className={cx(tool, "cursor-grab max-lg:hidden")} title="Seret untuk memindahkan"><GripVertical size={19} /></span>
@@ -126,17 +126,16 @@ export function Editor({ draft, data, slug: slug0, published: pub0, isNew }: { d
           </Scaled>
           <button type="button" onClick={() => { setSel(null); setPanel("widget"); if (innerWidth < 1024) setSheet("widget"); }} className="mx-auto mt-4 flex min-h-13 items-center gap-2 rounded-2xl border-2 border-dashed border-line-deep px-6 font-semibold text-bleu-600 hover:border-bleu"><Plus size={20} />Tambah bagian di bawah</button>
         </div>
-        {Bar("r")}
-        <aside className="gulir hidden shrink-0 overflow-y-auto bg-white p-4 lg:block" style={{ width: side.r }}>{edit || <div className="grid justify-items-center gap-2 px-4 py-14 text-center">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/orang/miette.webp" alt="" width={130} height={130} /><p className="judul text-xl">Pilih satu bagian</p><p className="text-mute">Klik bagian mana pun di kanvas untuk mengubah isi, latar, dan pembagian ruangnya.</p></div>}</aside>
+        <aside className="gulir hidden w-[360px] shrink-0 overflow-x-hidden overflow-y-auto border-l border-line bg-white p-5 lg:block">{edit || info || <div className="grid justify-items-center gap-2 px-4 py-14 text-center">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/orang/miette.webp" alt="" width={130} height={130} /><p className="judul text-xl">Pilih satu bagian</p><p className="text-mute">Klik tulisan di kanvas untuk langsung mengetik. Gambar, tombol, dan latar diatur di sini.</p></div>}</aside>
       </div>
-      <nav className="aman-bawah grid shrink-0 grid-cols-5 border-t border-line bg-white !pb-[max(.25rem,env(safe-area-inset-bottom))] lg:hidden">{PANELS.map(({ k, l, I }) => <button key={k} type="button" onClick={() => setSheet(k)} className="grid min-h-16 place-content-center justify-items-center gap-0.5 text-[0.95rem] font-semibold text-mute"><I size={22} />{l}</button>)}<button type="button" disabled={!block} onClick={() => setSheet("ubah")} className="grid min-h-16 place-content-center justify-items-center gap-0.5 text-[0.95rem] font-semibold text-bleu-600 disabled:text-[#9aa4c2]"><Pencil size={22} />Ubah</button></nav>
-      {sheet && <div className="fixed inset-x-0 bottom-0 z-40 flex max-h-[62dvh] flex-col rounded-t-3xl border-t border-line bg-white shadow-[0_-14px_44px_rgb(27_37_80/0.2)] lg:hidden" role="dialog" aria-label={sheet === "ubah" ? "Ubah bagian" : PANELS.find((x) => x.k === sheet)?.l}><div className="flex items-center justify-between px-5 pt-3 pb-1"><p className="judul text-xl">{sheet === "ubah" ? "Ubah bagian" : PANELS.find((x) => x.k === sheet)?.l}</p><IconButton label="Tutup" onClick={() => setSheet(null)}><X size={21} /></IconButton></div><div className="gulir aman-bawah min-h-0 overflow-y-auto px-5 pt-1">{sheet === "ubah" ? (edit || <p className="pb-6 text-mute">Pilih satu bagian di kanvas dulu.</p>) : panelBody(sheet)}</div></div>}
+      <nav className="aman-bawah grid shrink-0 grid-cols-5 border-t border-line bg-white !pb-[max(.25rem,env(safe-area-inset-bottom))] lg:hidden">{PANELS.map(({ k, l, I }) => <button key={k} type="button" onClick={() => setSheet(k)} className="grid min-h-16 place-content-center justify-items-center gap-0.5 text-[0.95rem] font-semibold text-mute"><I size={22} />{l}</button>)}<button type="button" disabled={!block && !info} onClick={() => setSheet("ubah")} className="grid min-h-16 place-content-center justify-items-center gap-0.5 text-[0.95rem] font-semibold text-bleu-600 disabled:text-[#9aa4c2]"><Pencil size={22} />Ubah</button></nav>
+      {sheet && <div className="fixed inset-x-0 bottom-0 z-40 flex max-h-[62dvh] flex-col rounded-t-3xl border-t border-line bg-white shadow-[0_-14px_44px_rgb(27_37_80/0.2)] lg:hidden" role="dialog" aria-label={sheet === "ubah" ? "Ubah bagian" : PANELS.find((x) => x.k === sheet)?.l}><div className="flex items-center justify-between px-5 pt-3 pb-1"><p className="judul text-xl">{sheet === "ubah" ? "Ubah bagian" : PANELS.find((x) => x.k === sheet)?.l}</p><IconButton label="Tutup" onClick={() => setSheet(null)}><X size={21} /></IconButton></div><div className="gulir aman-bawah min-h-0 overflow-y-auto px-5 pt-1">{sheet === "ubah" ? (edit || info || <p className="pb-6 text-mute">Pilih satu bagian di kanvas dulu.</p>) : panelBody(sheet)}</div></div>}
 
       <Dialog open={pubOpen} onClose={() => setPubOpen(false)} tone="#1e6fa8" title={published ? "Terbitkan perubahan" : "Terbitkan website"} sub="Pembeli langsung melihat versi ini." foot={<Button busy={busy} disabled={slugify(slug).length < 3} onClick={() => go(() => publishSite(doc, slug), (d) => { setSlug(d.slug); setPublished(true); setPubOpen(false); markSaved(); })}>Terbitkan sekarang</Button>}>
         <Field label="Alamat website" hint={published && slugify(slug) !== slug0 ? "Tautan lama berhenti berlaku setelah alamat diganti." : "Huruf kecil, angka, dan tanda hubung."}><Input value={slug} maxLength={40} autoCapitalize="none" onChange={(e) => setSlug(e.target.value.toLowerCase())} /></Field>
         <p className="mt-2 break-all text-mute">{typeof location === "undefined" ? "" : location.host}/toko/{slugify(slug)}</p>
         {!doc.pages.some((p) => p.blocks.some((b) => b.type === "pesan" || b.type === "katalog" || b.type === "vitrine")) && <p className="mt-4 rounded-xl bg-beurre-50 px-4 py-3 leading-snug">Belum ada Katalog atau Formulir pesan di website ini. Pembeli tetap bisa menekan tombol Pesan di bagian atas.</p>}
-        {!data.shop.phone && <p className="mt-3 rounded-xl bg-beurre-50 px-4 py-3 leading-snug">Nomor WhatsApp toko belum diisi di Pengaturan, jadi tombol WhatsApp tidak tampil.</p>}
+        {!data.shop.phone && <p className="mt-3 rounded-xl bg-beurre-50 px-4 py-3 leading-snug">Nomor WhatsApp toko belum diisi di Pengaturan, jadi tombol yang menuju WhatsApp tidak tampil.</p>}
       </Dialog>
     </div>
   );
@@ -153,7 +152,7 @@ function Sketch({ t }: { t: BlockType }) {
   const box = (x: number, y: number, w: number, h: number, c = B) => <rect key={`b${x}${y}`} x={x} y={y} width={w} height={h} rx="3" fill={c} />;
   const m: Record<BlockType, ReactNode> = {
     sampul: [line(6, 11, 22, A, 6), line(6, 21, 20), line(6, 31, 13, A, 6), box(34, 8, 24, 32)], pengumuman: [box(4, 18, 56, 12, A), line(16, 22, 32, "#fff")], cerita: [box(6, 8, 24, 32), line(35, 13, 22, A, 5), line(35, 23, 22), line(35, 31, 16)], teks: [line(6, 11, 32, A, 5), line(6, 21, 52), line(6, 29, 46), line(6, 37, 30)],
-    keunggulan: [6, 25, 44].map((x) => [line(x, 12, 14, A, 3), line(x, 20, 14), line(x, 28, 10)]), angka: [6, 25, 44].map((x) => [box(x, 12, 14, 14, A), line(x, 32, 14)]), langkah: [6, 20, 34].map((y) => [box(6, y, 9, 9, A), line(20, y + 3, 34)]), galeri: [box(6, 8, 16, 15), box(24, 8, 16, 15, A), box(42, 8, 16, 15), box(6, 26, 16, 15, A), box(24, 26, 16, 15), box(42, 26, 16, 15)],
+    angka: [6, 25, 44].map((x) => [box(x, 12, 14, 14, A), line(x, 32, 14)]), langkah: [6, 20, 34].map((y) => [box(6, y, 9, 9, A), line(20, y + 3, 34)]), galeri: [box(6, 8, 16, 15), box(24, 8, 16, 15, A), box(42, 8, 16, 15), box(6, 26, 16, 15, A), box(24, 26, 16, 15), box(42, 26, 16, 15)],
     ulasan: [box(6, 9, 24, 30), box(34, 9, 24, 30), line(10, 16, 16, A), line(38, 16, 16, A)], katalog: [6, 25, 44].map((x) => [box(x, 8, 14, 16), line(x, 28, 14), line(x, 35, 8, A)]), vitrine: [box(8, 10, 12, 14), box(26, 10, 12, 14), box(44, 10, 12, 14), line(4, 25, 56, A, 4), line(8, 34, 12), line(26, 34, 12), line(44, 34, 12)], jadwal: [9, 21, 33].map((y) => [line(6, y, 13, A, 6), line(25, y + 1, 32)]),
     sisa: [box(6, 10, 52, 28, A), box(11, 15, 18, 18), line(34, 18, 18, "#fff"), line(34, 27, 11, "#fff")], pesan: [box(6, 8, 52, 9), box(6, 20, 52, 9), box(6, 32, 24, 9, A)], ajakan: [line(14, 12, 36, A, 6), line(18, 22, 28), box(22, 31, 20, 9, A)], faq: [9, 21, 33].map((y) => [line(6, y, 40), line(52, y, 6, A)]), kontak: [line(6, 11, 22, A, 5), line(6, 22, 20), line(6, 31, 16), box(34, 8, 24, 32)],
   };
