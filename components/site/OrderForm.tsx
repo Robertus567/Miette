@@ -37,17 +37,17 @@ export function OrderForm({ data, onDone, button }: { data: StoreData; onDone?: 
   const days = useMemo(() => (mounted ? slotsFor(shop, now, lead) : []), [mounted, shop, tick, lead]); // eslint-disable-line react-hooks/exhaustive-deps
   const [day, setDay] = useState(0), [time, setTime] = useState(0);
   const [f, setF] = useState({ customer: "", phone: "", note: "", website: "" });
-  const [busy, setBusy] = useState(false), [err, setErr] = useState(""), [done, setDone] = useState<{ code: string; total: number; due: number } | null>(null);
+  const [busy, setBusy] = useState(false), [other, setOther] = useState(0), [err, setErr] = useState(""), [done, setDone] = useState<{ code: string; total: number; due: number } | null>(null);
   const cur = days.find((x) => x.d === day) ?? days[0], due = cur ? (cur.t.includes(time) ? time : cur.t[0]) : 0;
   const { setDue } = cart;
   useEffect(() => { setDue(due); }, [due, setDue]);
   const send = async () => {
     if (!cart.live || busy || !due) return;
-    setBusy(true); setErr("");
+    setBusy(true); setErr(""); setOther(0);
     try {
       const r = await placeOrder({ slug: shop.slug, ...f, dueAt: due, items: cart.lines.flatMap((l) => l.parts.map((x) => ({ productId: l.p.id, lotId: x.lotId, qty: x.qty, price: x.price }))) });
       // Bila harga atau stok berubah di tengah jalan, daftar dimuat ulang supaya angkanya sama dengan di toko.
-      if (r.ok) { setDone({ ...r.data, due }); cart.clear(); } else setErr(r.error);
+      if (r.ok) { setDone({ ...r.data, due }); cart.clear(); } else { setErr(r.error); setOther(r.at ? days.flatMap((x) => x.t).find((x) => x >= r.at!) ?? 0 : 0); }
       router.refresh();
     } catch { setErr("Pesanan belum terkirim. Periksa koneksi internet, lalu coba lagi."); }
     setBusy(false);
@@ -86,7 +86,7 @@ export function OrderForm({ data, onDone, button }: { data: StoreData; onDone?: 
         {mounted && !days.length && <p className="rounded-(--rs) bg-[#fff1cc] px-4 py-3 leading-snug text-[#5a3c00] @2xl:col-span-2">Toko sedang tidak membuka jadwal ambil. Hubungi toko lebih dulu.</p>}
         <L t="Catatan" full><textarea className={inp} rows={2} maxLength={400} value={f.note} placeholder="Tulisan di kue, alergi, atau permintaan lain" onChange={(e) => setF({ ...f, note: e.target.value })} /></L>
         <input className="absolute -left-[9999px]" tabIndex={-1} autoComplete="off" aria-hidden="true" name="website" value={f.website} onChange={(e) => setF({ ...f, website: e.target.value })} />
-        {err && <p role="alert" className="rounded-(--rs) bg-[#fde8ed] px-4 py-3 leading-snug font-medium text-[#8c1737] @2xl:col-span-2">{err}</p>}
+        {err && <div role="alert" className="rounded-(--rs) bg-[#fde8ed] px-4 py-3 leading-snug font-medium text-[#8c1737] @2xl:col-span-2"><p>{err}</p>{other > 0 && <button type="button" className="s-btn mt-2.5" onClick={() => { setDay(startOfDay(other)); setTime(other); setErr(""); setOther(0); }}>Ambil {whenIn(other, now)}</button>}</div>}
         {edit ? <span className="s-btn w-full @2xl:col-span-2"><Teks k="button" v={button} ph="Tombol" max={30} /></span> : <button type="submit" disabled={busy || !cart.lines.length || !due} className="s-btn w-full @2xl:col-span-2">{busy && <LoaderCircle size={20} className="animate-spin" />}{cart.lines.length ? label : "Pilih roti dulu"}</button>}
       </div>
     </form>

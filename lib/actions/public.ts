@@ -36,10 +36,10 @@ export async function placeOrder(input: unknown): Promise<Result<{ code: string;
       if (shut) throw new Oops(shut);
       const fresh = d.items.filter((i) => !i.lotId);
       const lead = await q<{ name: string; lead_hours: number }>("select name, lead_hours from products where shop_id=$1 and id = any($2::text[]) and lead_hours > 0", [s.id, fresh.map((i) => i.productId)]);
-      for (const p of lead) if (d.dueAt < now + p.lead_hours * HOUR) throw new Oops(`${p.name} perlu dipesan minimal ${duration(p.lead_hours * 60)} sebelumnya. Paling cepat ${whenIn(now + p.lead_hours * HOUR)}.`);
+      for (const p of lead) if (d.dueAt < now + p.lead_hours * HOUR) throw new Oops(`${p.name} perlu dipesan minimal ${duration(p.lead_hours * 60)} sebelumnya. Paling cepat ${whenIn(now + p.lead_hours * HOUR)}.`, now + p.lead_hours * HOUR);
       if (fresh.length) {
         const f = await feasible(q, s.id, fresh, d.dueAt, (t) => !closedReason(hours, t));
-        if (!f.ok) throw new Oops(f.readyAt ? `Dapur kami penuh untuk jam itu. Pesanan ini paling cepat siap ${whenIn(f.readyAt)}.` : "Dapur sedang tidak menerima pesanan baru. Hubungi toko lewat WhatsApp.");
+        if (!f.ok) throw new Oops(f.readyAt ? `Dapur kami penuh untuk jam itu. Pesanan ini paling cepat siap ${whenIn(f.readyAt)}.` : "Dapur sedang tidak menerima pesanan baru. Hubungi toko lewat WhatsApp.", f.readyAt ?? undefined);
       }
       const o = await createOrder(q, s.id, { ...d, source: "website" });
       return { code: o.code, total: o.total };
