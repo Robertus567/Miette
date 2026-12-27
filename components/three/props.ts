@@ -89,7 +89,7 @@ function emblem(R: number) {
 
 /* ================= Benda untuk tiap fitur ================= */
 
-/** Fournée: oven batu berlapis ubin, dua ruang panggang, dan kayu bakar di bawahnya. */
+/** Jadwal Produksi: oven batu berlapis ubin, dua ruang panggang, dan kayu bakar di bawahnya. */
 function oven() {
   const g = group();
   const brick = solid("#c9785a", 0.85);
@@ -148,7 +148,7 @@ const note = (w: number, h: number, p: P3, rot = 0, tone = "#ffffff") => {
   return mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide, roughness: 0.8 }), p, [0, 0, rot]);
 };
 
-/** Meja belang kobalt yang dipakai Comptoir dan Caisse. */
+/** Meja belang kobalt yang dipakai untuk melayani pembeli. */
 function counterBase(w: number, d: number, h: number) {
   const g = group(box(w, h - 0.12, d, milk(), [0, (h - 0.12) / 2, 0]), box(w + 0.16, 0.1, d + 0.16, marble(), [0, h - 0.06, 0]), box(w + 0.04, 0.12, d + 0.04, dark(), [0, 0.06, 0]));
   const n = Math.round(w / 0.24);
@@ -156,20 +156,48 @@ function counterBase(w: number, d: number, h: number) {
   return g;
 }
 
-/** Comptoir: lonceng, rel tiket pesanan, dan kantong baguette yang menunggu diambil. */
-function comptoir() {
-  const g = counterBase(2.2, 0.8, 1.02);
-  g.add(rod(0.14, 0.17, 0.03, dark(), [0.72, 1.04, 0.2]), mesh(new THREE.SphereGeometry(0.13, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), brass(), [0.72, 1.06, 0.2]), orb(0.025, brass(), [0.72, 1.2, 0.2]));
-  g.add(rod(0.02, 0.02, 0.75, brass(), [-0.95, 1.38, -0.22]), rod(0.02, 0.02, 0.75, brass(), [0.45, 1.38, -0.22]), box(1.5, 0.06, 0.05, brass(), [-0.25, 1.75, -0.22]));
-  ["#ffffff", "#fff0bf", "#ffffff", "#fbd5df"].forEach((t, i) => g.add(note(0.27, 0.36, [-0.78 + i * 0.35, 1.55, -0.19], (i % 2 ? 1 : -1) * 0.04, t)));
-  const bag = solid("#e2bd8a", 0.85);
-  g.add(box(0.36, 0.5, 0.24, bag, [-0.68, 1.27, 0.12], [0, 0.2, 0], 0.02), box(0.37, 0.09, 0.25, blue(), [-0.68, 1.24, 0.12], [0, 0.2, 0], 0.01));
-  for (const [x, r] of [[-0.74, 0.12], [-0.62, -0.1]]) { const b = makeBread("baguette", true); g.add(put(group(put(b, [0, 0, 0], 0, 0.33)), [x, 1.62, 0.12], 0.2)); g.children[g.children.length - 1].rotation.z = Math.PI / 2 + r; }
-  g.add(box(0.44, 0.22, 0.44, solid("#fbd5df", 0.7), [0.02, 1.13, 0.1], [0, -0.15, 0], 0.02), box(0.46, 0.03, 0.08, solid(C.rose), [0.02, 1.25, 0.1], [0, -0.15, 0], 0.01), box(0.08, 0.03, 0.46, solid(C.rose), [0.02, 1.25, 0.1], [0, -0.15, 0], 0.01));
+/** Mesin kasir lama berwarna kobalt dengan tuts kuningan. */
+function register() {
+  const g = group();
+  const s = new THREE.Shape();
+  s.moveTo(0.34, 0);
+  s.lineTo(0.34, 0.16);
+  s.bezierCurveTo(0.3, 0.3, 0.08, 0.3, 0.02, 0.52);
+  s.bezierCurveTo(0, 0.62, -0.06, 0.68, -0.14, 0.68);
+  s.lineTo(-0.28, 0.68);
+  s.lineTo(-0.28, 0);
+  g.add(extrude(s, 0.8, solid(C.rose, 0.4), [0.4, 0.14, 0], [0, -Math.PI / 2, 0], 0.03));
+  g.add(box(0.94, 0.16, 0.72, dark(), [0, 0.06, 0]), box(0.8, 0.1, 0.03, wood(), [0, 0.06, 0.37]), orb(0.03, brass(), [0, 0.06, 0.4]));
+  for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) g.add(rod(0.036, 0.036, 0.04, r === 2 && i === 5 ? solid(C.mentega) : i % 5 ? milk() : brass(), [-0.28 + i * 0.112, 0.34 + r * 0.055, 0.3 - r * 0.09], [0.85, 0, 0], 14));
+  g.add(box(0.72, 0.3, 0.22, solid(C.rose, 0.4), [0, 0.95, -0.17], [0, 0, 0], 0.06), box(0.6, 0.18, 0.02, solid("#fff6dc", 0.6), [0, 0.96, -0.055], [0, 0, 0], 0));
+  const t = paint(256, 80, (c) => {
+    c.fillStyle = "#fff6dc";
+    c.fillRect(0, 0, 256, 80);
+    c.fillStyle = "#1b2550";
+    c.font = '58px "Yeseva One", Georgia';
+    c.textAlign = "center";
+    c.fillText("28.500", 128, 60);
+  });
+  g.add(mesh(new THREE.PlaneGeometry(0.58, 0.17), painted(t), [0, 0.96, -0.04]));
+  g.add(wire([[0.44, 0.33, 0], [0.56, 0.36, 0.02], [0.57, 0.6, 0.14]], 0.022, brass(), 14), orb(0.055, dark(), [0.57, 0.64, 0.16]));
   return g;
 }
 
-/** Vitrine: lemari kaca dua tingkat berisi roti hari ini. */
+/** Pesanan: mesin kasir, lonceng, tiket pesanan, dan kantong yang menunggu diambil. */
+function comptoir() {
+  const g = counterBase(3, 0.85, 1.02);
+  g.add(put(register(), [0.85, 1.02, 0]));
+  g.add(rod(0.14, 0.17, 0.03, dark(), [0.12, 1.04, 0.22]), mesh(new THREE.SphereGeometry(0.13, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), brass(), [0.12, 1.06, 0.22]), orb(0.025, brass(), [0.12, 1.2, 0.22]));
+  g.add(rod(0.02, 0.02, 0.75, brass(), [-1.36, 1.38, -0.24]), rod(0.02, 0.02, 0.75, brass(), [0.04, 1.38, -0.24]), box(1.5, 0.06, 0.05, brass(), [-0.66, 1.75, -0.24]));
+  ["#ffffff", "#fff0bf", "#ffffff", "#fbd5df"].forEach((t, i) => g.add(note(0.27, 0.36, [-1.19 + i * 0.35, 1.55, -0.21], (i % 2 ? 1 : -1) * 0.04, t)));
+  const bag = solid("#e2bd8a", 0.85);
+  g.add(box(0.36, 0.5, 0.24, bag, [-1.09, 1.27, 0.12], [0, 0.2, 0], 0.02), box(0.37, 0.09, 0.25, blue(), [-1.09, 1.24, 0.12], [0, 0.2, 0], 0.01));
+  for (const [x, r] of [[-1.15, 0.12], [-1.03, -0.1]]) { const b = makeBread("baguette", true); g.add(put(group(put(b, [0, 0, 0], 0, 0.33)), [x, 1.62, 0.12], 0.2)); g.children[g.children.length - 1].rotation.z = Math.PI / 2 + r; }
+  g.add(box(0.44, 0.22, 0.44, solid("#fbd5df", 0.7), [-0.42, 1.13, 0.1], [0, -0.15, 0], 0.02), box(0.46, 0.03, 0.08, solid(C.rose), [-0.42, 1.25, 0.1], [0, -0.15, 0], 0.01), box(0.08, 0.03, 0.46, solid(C.rose), [-0.42, 1.25, 0.1], [0, -0.15, 0], 0.01));
+  return g;
+}
+
+/** Etalase: lemari kaca dua tingkat berisi roti hari ini. */
 function vitrine(w = 3) {
   const g = group(box(w, 0.55, 0.9, blue(), [0, 0.275, 0]), box(w + 0.06, 0.08, 0.96, brass(), [0, 0.58, 0], [0, 0, 0], 0.02), box(w + 0.04, 0.08, 0.94, dark(), [0, 0.04, 0]));
   for (let i = 0; i < 5; i++) g.add(box(w / 5 - 0.12, 0.34, 0.02, solid("#4a69cb", 0.45), [-w / 2 + (i + 0.5) * (w / 5), 0.29, 0.455], [0, 0, 0], 0));
@@ -190,7 +218,7 @@ function vitrine(w = 3) {
   return g;
 }
 
-/** Dernière Miette: peti kayu berisi roti terakhir, lengkap dengan label harga hemat. */
+/** Roti Sisa: peti kayu berisi roti terakhir, lengkap dengan label harga hemat. */
 function sisa() {
   const crate = (w: number, h: number, d: number) => {
     const c = group();
@@ -228,7 +256,7 @@ function sisa() {
   return g;
 }
 
-/** Enseigne: jendela depan toko dengan tenda dan papan nama bergantung. */
+/** Website Toko: jendela depan toko dengan tenda dan papan nama bergantung. */
 function enseigne() {
   const g = group();
   g.add(box(2.5, 0.7, 0.16, blue(), [0, 0.35, 0]), box(2.5, 0.12, 0.2, blue(), [0, 2.1, 0]));
@@ -244,7 +272,7 @@ function enseigne() {
   return g;
 }
 
-/** Garde-Manger: rak tepung, toples, telur, mentega, dan susu. */
+/** Stok Bahan: rak tepung, toples, telur, mentega, dan susu. */
 function garde() {
   const g = group();
   const W = 2.5, H = 2.35, D = 0.55;
@@ -276,7 +304,7 @@ function garde() {
   return g;
 }
 
-/** Brigade: papan tulis pembagian kerja dengan celemek dan topi tergantung. */
+/** Tim & Tugas: papan tulis pembagian kerja dengan celemek dan topi tergantung. */
 function brigade() {
   const t = paint(768, 512, (c) => {
     c.fillStyle = "#2b3a63";
@@ -306,7 +334,7 @@ function brigade() {
     };
     c.fillStyle = "#ffd56b";
     c.font = '64px "Yeseva One", Georgia';
-    c.fillText("Brigade", 50, 88);
+    c.fillText("Tugas hari ini", 50, 88);
     row(140, 360, true, "#dfe6ff");
     row(230, 270, true, "#dfe6ff");
     row(320, 420, false, "#ffb9cb");
@@ -336,7 +364,7 @@ function brigade() {
   return g;
 }
 
-/** Juste Prix: timbangan kuningan. Satu sisi memikul roti, sisi lain memikul koin. */
+/** Harga Jual: timbangan kuningan. Satu sisi memikul roti, sisi lain memikul koin. */
 function prix() {
   const g = group(box(1.9, 0.09, 0.95, marble(), [0, 0.95, 0]), box(1.7, 0.14, 0.78, wood(), [0, 0.84, 0]));
   for (const x of [-0.78, 0.78]) for (const z of [-0.32, 0.32]) g.add(rod(0.045, 0.03, 0.8, wood(), [x, 0.4, z], [0, 0, 0], 12));
@@ -360,35 +388,48 @@ function prix() {
   return g;
 }
 
-/** Caisse: mesin kasir lama berwarna kobalt dengan tuts kuningan. */
+/** Keuangan: buku kas terbuka, tumpukan koin, dan kotak uang di atas meja kerja. */
 function caisse() {
-  const g = counterBase(1.5, 0.8, 1.02);
-  const s = new THREE.Shape();
-  s.moveTo(0.34, 0);
-  s.lineTo(0.34, 0.16);
-  s.bezierCurveTo(0.3, 0.3, 0.08, 0.3, 0.02, 0.52);
-  s.bezierCurveTo(0, 0.62, -0.06, 0.68, -0.14, 0.68);
-  s.lineTo(-0.28, 0.68);
-  s.lineTo(-0.28, 0);
-  g.add(extrude(s, 0.8, blue(), [0.4, 1.16, 0], [0, -Math.PI / 2, 0], 0.03));
-  g.add(box(0.94, 0.16, 0.72, dark(), [0, 1.08, 0]), box(0.8, 0.1, 0.03, wood(), [0, 1.08, 0.37]), orb(0.03, brass(), [0, 1.08, 0.4]));
-  for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) g.add(rod(0.036, 0.036, 0.04, r === 2 && i === 5 ? solid(C.rose) : i % 5 ? milk() : brass(), [-0.28 + i * 0.112, 1.36 + r * 0.055, 0.3 - r * 0.09], [0.85, 0, 0], 14));
-  g.add(box(0.72, 0.3, 0.22, blue(), [0, 1.97, -0.17], [0, 0, 0], 0.06), box(0.6, 0.18, 0.02, solid("#fff6dc", 0.6), [0, 1.98, -0.055], [0, 0, 0], 0));
-  const t = paint(256, 80, (c) => {
-    c.fillStyle = "#fff6dc";
-    c.fillRect(0, 0, 256, 80);
-    c.fillStyle = "#1b2550";
-    c.font = '58px "Yeseva One", Georgia';
-    c.textAlign = "center";
-    c.fillText("28.500", 128, 60);
+  const teal = solid("#1f8a80", 0.5), g = group(box(1.75, 0.09, 0.95, wood(), [0, 0.86, 0]), box(1.6, 0.14, 0.8, dark(), [0, 0.76, 0]));
+  for (const x of [-0.74, 0.74]) for (const z of [-0.36, 0.36]) g.add(box(0.09, 0.74, 0.09, dark(), [x, 0.37, z]));
+  g.add(box(0.5, 0.52, 0.76, teal, [0.5, 0.42, 0]));
+  for (let i = 0; i < 2; i++) g.add(box(0.42, 0.2, 0.02, solid("#2ba598", 0.5), [0.5, 0.3 + i * 0.25, 0.385], [0, 0, 0], 0.01), orb(0.028, brass(), [0.5, 0.3 + i * 0.25, 0.41]));
+  const page = (flip: boolean) => paint(256, 340, (c) => {
+    c.fillStyle = "#fffdf6";
+    c.fillRect(0, 0, 256, 340);
+    c.fillStyle = "#157069";
+    c.font = '44px "Yeseva One", Georgia';
+    c.fillText(flip ? "Keluar" : "Masuk", 24, 50);
+    for (let i = 0; i < 8; i++) {
+      c.fillStyle = "#cfe3df";
+      c.fillRect(24, 74 + i * 31, 208, 2);
+      c.fillStyle = "#8fa3b8";
+      c.fillRect(24, 86 + i * 31, 60 + ((i * 37) % 50), 9);
+      c.fillStyle = flip ? "#c22852" : "#157069";
+      c.fillRect(178 - ((i * 13) % 20), 86 + i * 31, 54, 9);
+    }
   });
-  g.add(mesh(new THREE.PlaneGeometry(0.58, 0.17), painted(t), [0, 1.98, -0.04]));
-  g.add(wire([[0.44, 1.35, 0], [0.56, 1.38, 0.02], [0.57, 1.62, 0.14]], 0.022, brass(), 14), orb(0.055, dark(), [0.57, 1.66, 0.16]));
-  for (let i = 0; i < 4; i++) g.add(rod(0.07, 0.07, 0.02, solid("#f0c04a", 0.3, { metalness: 0.6 }), [-0.6, 1.03 + i * 0.022, 0.2], [0, 0, 0], 18));
+  // Buku kas terbuka, sedikit miring ke arah pembaca.
+  const book = group(box(1.02, 0.035, 0.68, teal, [0, 0, 0], [0, 0, 0], 0.012));
+  for (const s of [-1, 1]) {
+    const leaf = group(box(0.49, 0.05, 0.64, solid("#fffdf6", 0.9), [0, 0, 0], [0, 0, 0], 0.012), mesh(new THREE.PlaneGeometry(0.46, 0.61), painted(page(s > 0), 0.9), [0, 0.0275, 0], [-Math.PI / 2, 0, 0]));
+    leaf.position.set(s * 0.248, 0.038, 0);
+    leaf.rotation.z = s * 0.05;
+    book.add(leaf);
+  }
+  book.rotation.set(0.32, 0.08, 0);
+  book.position.set(-0.28, 1.03, 0.08);
+  g.add(book, box(0.9, 0.16, 0.1, wood(), [-0.28, 0.98, -0.2], [0, 0.08, 0]));
+  const coin = solid("#f0c04a", 0.3, { metalness: 0.6 });
+  for (const [x, z, n] of [[0.45, 0.28, 6], [0.62, 0.2, 9], [0.76, 0.3, 4]]) for (let i = 0; i < n; i++) g.add(rod(0.078, 0.078, 0.024, coin, [x + (i % 2) * 0.007, 0.917 + i * 0.026, z], [0, 0, 0], 18));
+  // Kotak uang dengan gembok.
+  g.add(box(0.46, 0.26, 0.32, solid(C.mentega, 0.45), [0.56, 1.04, -0.2], [0, -0.12, 0], 0.04), box(0.2, 0.02, 0.03, iron(), [0.56, 1.18, -0.2], [0, -0.12, 0], 0), box(0.08, 0.1, 0.03, iron(), [0.58, 1.05, -0.03], [0, -0.12, 0], 0.01));
+  // Pensil di lipatan buku.
+  g.add(rod(0.014, 0.014, 0.42, solid(C.rose), [-0.62, 0.925, 0.4], [0, 0.2, Math.PI / 2], 8));
   return g;
 }
 
-/** Bonjour: jam dinding petit-beurre yang menunjukkan jam sungguhan. */
+/** Hari Ini: jam dinding petit-beurre yang menunjukkan jam sungguhan. */
 function bonjour() {
   const g = group(extrude(scallop(0.78, 22, 0.06), 0.1, solid("#e3ab5c", 0.65), [0, 0, 0], [0, 0, 0], 0.03), rod(0.61, 0.61, 0.05, milk(), [0, 0, 0.14], [Math.PI / 2, 0, 0], 48), mesh(new THREE.TorusGeometry(0.61, 0.035, 10, 48), blue(), [0, 0, 0.15]));
   for (let i = 0; i < 12; i++) {
@@ -419,7 +460,7 @@ function atur() {
   return g;
 }
 
-const STATION: Record<StationKey, () => THREE.Group> = { bonjour, comptoir, vitrine: () => vitrine(3), sisa, enseigne, fournee: oven, garde, brigade, prix, caisse, atur };
+const STATION: Record<StationKey, () => THREE.Group> = { bonjour, comptoir, vitrine: () => vitrine(3.4), sisa, enseigne, fournee: oven, garde, brigade, prix, caisse, atur };
 export function makeStation(k: StationKey): THREE.Group {
   const g = bake(STATION[k]());
   g.name = k;
@@ -475,6 +516,56 @@ export function makeKneading() {
   g.add(rod(0.045, 0.045, 0.46, wood(), [0.6, 1.01, 0.18], [Math.PI / 2, 0, 0.5], 14), rod(0.02, 0.02, 0.66, dark(), [0.6, 1.01, 0.18], [Math.PI / 2, 0, 0.5], 8));
   g.add(lathe([[0, 0], [0.12, 0], [0.24, 0.17], [0.225, 0.17], [0.11, 0.015], [0, 0.015]], blue(), [0.62, 0.965, -0.25]));
   return bake(g);
+}
+
+/** Kulkas adonan bergaya lama, warna pistachio. */
+export function makeFridge() {
+  const mint = solid("#8fcfb4", 0.35), g = group(box(1.15, 2.15, 0.8, mint, [0, 1.17, 0], [0, 0, 0], 0.14), box(1.0, 0.1, 0.7, iron(), [0, 0.06, 0]));
+  g.add(box(1.02, 0.62, 0.05, solid("#a5dcc5", 0.35), [0, 1.84, 0.4], [0, 0, 0], 0.08), box(1.02, 1.28, 0.05, solid("#a5dcc5", 0.35), [0, 0.82, 0.4], [0, 0, 0], 0.08));
+  g.add(rod(0.025, 0.025, 0.34, brass(), [-0.38, 1.76, 0.47]), rod(0.025, 0.025, 0.5, brass(), [-0.38, 1.12, 0.47]));
+  g.add(note(0.24, 0.32, [0.2, 1.2, 0.432], 0.06, "#fff0bf"), orb(0.03, solid(C.rose), [0.2, 1.35, 0.44], 1, 8));
+  g.add(put(group(lathe([[0, 0], [0.16, 0], [0.24, 0.2], [0.22, 0.2], [0.14, 0.02], [0, 0.02]], solid(C.rose, 0.5))), [0.25, 2.25, 0]), box(0.36, 0.2, 0.3, solid("#f3e3c8", 0.9), [-0.25, 2.34, 0], [0, 0.2, 0], 0.02));
+  return bake(g);
+}
+
+/** Pohon jalan di dalam bak kayu. */
+export function makeTree(s = 1) {
+  const g = group(box(0.9, 0.5, 0.9, wood(), [0, 0.25, 0]), box(0.78, 0.06, 0.78, solid("#6b4a2f", 1), [0, 0.49, 0], [0, 0, 0], 0), rod(0.07, 0.11, 1.7, dark(), [0, 1.3, 0], [0, 0, 0.03], 10));
+  for (const [x, y, z, r, c] of [[0, 2.5, 0, 0.78, "#7fb069"], [-0.45, 2.2, 0.2, 0.5, "#8fc079"], [0.48, 2.25, -0.1, 0.54, "#6fa35c"], [0.1, 2.95, 0.15, 0.5, "#9ccb86"], [0.05, 2.2, 0.45, 0.46, "#7fb069"]] as const) g.add(orb(r, solid(c, 0.95), [x, y, z], [1, 0.86, 1], 14));
+  return put(bake(group(put(g, [0, 0, 0], 0, s))));
+}
+
+/** Tali lampu yang menjuntai di antara dua titik. */
+export function makeLights(a: P3, b: P3, n = 9, sag = 0.5) {
+  const at = (t: number): P3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * sag, a[2] + (b[2] - a[2]) * t];
+  const g = group(wire(Array.from({ length: 13 }, (_, i) => at(i / 12)), 0.012, iron(), 36));
+  for (let i = 1; i < n; i++) { const [x, y, z] = at(i / n); g.add(rod(0.03, 0.03, 0.06, iron(), [x, y - 0.03, z], [0, 0, 0], 8), mesh(new THREE.SphereGeometry(0.075, 12, 10), new THREE.MeshBasicMaterial({ color: "#ffe9a8" }), [x, y - 0.11, z])); }
+  return bake(g);
+}
+
+/** Karpet bertepi garis. */
+export function makeRug(w: number, d: number, a: string, b: string) {
+  const t = paint(256, 256, (c) => { c.fillStyle = a; c.fillRect(0, 0, 256, 256); c.strokeStyle = b; c.lineWidth = 9; c.strokeRect(14, 14, 228, 228); c.lineWidth = 3; c.strokeRect(27, 27, 202, 202); });
+  const m = mesh(new THREE.BoxGeometry(w, 0.022, d), painted(t, 0.95), [0, 0.012, 0]);
+  m.castShadow = false;
+  return m;
+}
+
+/** Rumah di seberang jalan, hanya terlihat saat berjalan di dalam bakery. */
+export function makeHouse(w: number, h: number, wall: string, door: string, roof = "#5b6ea8") {
+  const t = paint(256, Math.round((256 * h) / w), (c) => {
+    const H = Math.round((256 * h) / w), rows = Math.max(1, Math.round((h - 2.6) / 2.1));
+    c.fillStyle = wall; c.fillRect(0, 0, 256, H);
+    c.fillStyle = "rgba(255,255,255,.55)"; c.fillRect(0, H - (2.9 / h) * H, 256, 5);
+    for (let r = 0; r < rows; r++) for (let i = 0; i < 3; i++) { const x = 24 + i * 78, y = 26 + r * (2.1 / h) * H; c.fillStyle = "#ffffff"; c.fillRect(x - 5, y - 5, 62, (1.45 / h) * H + 10); c.fillStyle = "#a9c6f5"; c.fillRect(x, y, 52, (1.45 / h) * H); c.fillStyle = "#ffffff"; c.fillRect(x + 24, y, 4, (1.45 / h) * H); }
+    c.fillStyle = door; c.fillRect(30, H - (2.2 / h) * H, 54, (2.2 / h) * H); c.fillStyle = "#ffffff"; c.fillRect(116, H - (2.1 / h) * H, 114, (1.5 / h) * H); c.fillStyle = "#cfe0ff"; c.fillRect(122, H - (2.02 / h) * H, 102, (1.34 / h) * H);
+  });
+  const plain = solid(wall, 0.9), g = group(new THREE.Mesh(new THREE.BoxGeometry(w, h, 2), [plain, plain, plain, plain, painted(t, 0.9), plain]));
+  g.children[0].position.y = h / 2;
+  const top = new THREE.Shape(); top.moveTo(-w / 2 - 0.15, 0); top.lineTo(w / 2 + 0.15, 0); top.lineTo(w / 2 - 0.5, 1.2); top.lineTo(-w / 2 + 0.5, 1.2);
+  g.add(extrude(top, 2.2, solid(roof, 0.8), [0, h, -1.1], [0, 0, 0], 0));
+  g.traverse((o) => { o.castShadow = false; });
+  return g;
 }
 
 export function makeLamp(shade: string = C.bleu) {
