@@ -1,6 +1,6 @@
 import "server-only";
 import { coverage, type Cover, type NeedItem } from "../../core/coverage";
-import { HOUR, MIN, clock, dayKey, iso, ms, when } from "../../core/time";
+import { HOUR, MIN, clock, dayKey, iso, ms, when, whenIn } from "../../core/time";
 import { planLoads, TURNOVER, type Demand, type Load, type OvenSpec } from "../../core/oven";
 import { Oops } from "../oops";
 import { newId, type Q } from "../db";
@@ -125,9 +125,9 @@ export async function addBatches(q: Q, shopId: string, list: NewBatch[], assigne
 async function batchTask(q: Q, shopId: string, batchId: string, name: string, qty: number, start: number, end: number, assignee: string, by: string) {
   const id = newId();
   await q("insert into tasks (id, shop_id, title, detail, batch_id, assignee_id, created_by, due_at) values ($1,$2,$3,$4,$5,$6,$7,$8::timestamptz)", [
-    id, shopId, `Panggang ${qty} ${name}`, `Mulai mengaduk ${when(start).toLowerCase()}`, batchId, assignee, by, iso(end),
+    id, shopId, `Panggang ${qty} ${name}`, `Mulai mengaduk ${whenIn(start)}`, batchId, assignee, by, iso(end),
   ]);
-  await notify(q, shopId, [{ kind: "tugas_baru", to: assignee, except: by, title: `Tugas baru: panggang ${qty} ${name}`, body: `Mulai mengaduk ${when(start).toLowerCase()}, angkat pukul ${clock(end)}.`, href: "/dapur/brigade", dedupe: `tugas:${id}` }]);
+  await notify(q, shopId, [{ kind: "tugas_baru", to: assignee, except: by, title: `Tugas baru: panggang ${qty} ${name}`, body: `Mulai mengaduk ${whenIn(start)}, angkat pukul ${clock(end)}.`, href: "/dapur/brigade", dedupe: `tugas:${id}` }]);
 }
 
 type BatchRow = { id: string; product_id: string; oven_id: string; qty: number; trays: number; status: string; used: Used[]; assignee_id: string | null; name: string; bake_min: number; cool_min: number; prep_min: number; proof_min: number; shelf_hours: number; pcs_per_tray: number; bake_start: string; prep_start: string };
@@ -163,7 +163,7 @@ export async function rescheduleBatch(q: Q, shopId: string, id: string, ovenId: 
   const end = bakeStart + b.bake_min * MIN;
   await assertFree(q, shopId, ovenId, bakeStart, end, id);
   const prep = b.status === "aduk" ? ms(b.prep_start) : bakeStart - (b.prep_min + b.proof_min) * MIN;
-  if (b.status === "rencana" && prep < Date.now() - 5 * MIN) throw new Oops(`Untuk masuk oven ${when(bakeStart).toLowerCase()}, adonan harus mulai ${when(prep).toLowerCase()}. Waktunya sudah lewat.`);
+  if (b.status === "rencana" && prep < Date.now() - 5 * MIN) throw new Oops(`Untuk masuk oven ${whenIn(bakeStart)}, adonan harus mulai ${whenIn(prep)}. Waktunya sudah lewat.`);
   await q("update batches set oven_id=$2, qty=$3, trays=$4, prep_start=$5::timestamptz, bake_start=$6::timestamptz, bake_end=$7::timestamptz, ready_at=$8::timestamptz, overnight=false where id=$1", [id, ovenId, qty, trays, iso(prep), iso(bakeStart), iso(end), iso(end + b.cool_min * MIN)]);
   await q("update tasks set due_at=$2::timestamptz, title=$3 where batch_id=$1 and status<>'beres'", [id, iso(end), `Panggang ${qty} ${b.name}`]);
 }
@@ -221,7 +221,7 @@ async function announceCovered(q: Q, shopId: string) {
   const full = [...byOrder].filter(([, c]) => c.every((x) => !x.missing && !x.coming)).map(([id]) => id);
   if (!full.length) return;
   const rows = await q<{ id: string; code: string; customer: string; due_at: string }>("select id, code, customer, due_at from orders where id = any($1::text[]) and status='diproses'", [full]);
-  await notify(q, shopId, rows.map((o) => ({ kind: "pesanan_cukup" as const, title: `Roti untuk ${o.customer} sudah lengkap`, body: `${o.code} bisa dibungkus sekarang. Diambil ${when(o.due_at).toLowerCase()}.`, href: `/dapur/comptoir?pesanan=${o.id}`, dedupe: `cukup:${o.id}` })));
+  await notify(q, shopId, rows.map((o) => ({ kind: "pesanan_cukup" as const, title: `Roti untuk ${o.customer} sudah lengkap`, body: `${o.code} bisa dibungkus sekarang. Diambil ${whenIn(o.due_at)}.`, href: `/dapur/comptoir?pesanan=${o.id}`, dedupe: `cukup:${o.id}` })));
 }
 
 export async function cancelBatch(q: Q, shopId: string, id: string, restore: boolean, by: string) {

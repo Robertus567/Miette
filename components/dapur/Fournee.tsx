@@ -3,7 +3,7 @@ import { AlarmClock, CalendarPlus, Flame, Hand, Moon, Timer, TriangleAlert } fro
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cx } from "@/lib/core/format";
-import { DAY, HOUR, MIN, clock, duration, fromLocalInput, minuteOfDay, ms, relDay, startOfDay, toLocalInput, when } from "@/lib/core/time";
+import { DAY, HOUR, MIN, clock, duration, fromLocalInput, minuteOfDay, ms, relDay, startOfDay, toLocalInput, when, whenIn } from "@/lib/core/time";
 import type { Batch, MemberLite, Oven } from "@/lib/server/queries";
 import type { Suggestion } from "@/lib/server/services/oven";
 import { addExtraBatch, batchCancel, batchDone, batchMove, batchStep, previewSlot, scheduleSuggested } from "@/lib/actions/kitchen";
@@ -237,7 +237,7 @@ function Extra({ products, members, onClose }: { products: { id: string; name: s
           {p && !p.recipe && <p className="rounded-xl bg-beurre-50 px-4 py-3 leading-snug sm:col-span-2">Resep {p.name} masih kosong, jadi stok bahan tidak akan berkurang saat diaduk.</p>}
         </div>
       ) : (
-        <ul className="grid gap-2">{plan.map((l, i) => <li key={i} className="rounded-2xl bg-braise-50 p-4 leading-snug"><b className="text-lg font-semibold">{l.qty} {l.name}</b> di {l.oven}<span className="mt-1 block">Aduk {when(l.prepStart).toLowerCase()}, masuk oven {clock(l.bakeStart)}, siap jual {when(l.readyAt).toLowerCase()}.</span>{l.late && <span className="mt-1 block font-semibold text-framboise-600">Tidak ada celah sebelum jam yang kamu minta. Ini yang paling cepat.</span>}</li>)}</ul>
+        <ul className="grid gap-2">{plan.map((l, i) => <li key={i} className="rounded-2xl bg-braise-50 p-4 leading-snug"><b className="text-lg font-semibold">{l.qty} {l.name}</b> di {l.oven}<span className="mt-1 block">Aduk {whenIn(l.prepStart)}, masuk oven {clock(l.bakeStart)}, siap jual {whenIn(l.readyAt)}.</span>{l.late && <span className="mt-1 block font-semibold text-framboise-600">Tidak ada celah sebelum jam yang kamu minta. Ini yang paling cepat.</span>}</li>)}</ul>
       )}
     </Dialog>
   );

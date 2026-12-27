@@ -178,6 +178,8 @@ export type Trx = { id: string; kind: "masuk" | "keluar"; category: string; amou
 export const getTrx = (shopId: string, from: number) => q<Trx>("select id, kind, category, amount, note, auto, at, order_id from transactions where shop_id=$1 and at >= $2::timestamptz order by at desc, id", [shopId, iso(from)]);
 export const getUnpaid = async (shopId: string) => (await one<{ n: number; total: number }>("select count(*)::int as n, coalesce(sum(total-paid),0)::int as total from orders where shop_id=$1 and status<>'batal' and paid<total", [shopId]))!;
 
+export const getMuted = async (memberId: string) => (await one<{ muted: string[] }>("select muted from members where id=$1", [memberId]))?.muted ?? [];
+
 /* ---------- Tugas ---------- */
 export type Task = { id: string; title: string; detail: string; status: "antre" | "jalan" | "beres"; due_at: string | null; done_at: string | null; assignee_id: string | null; assignee: string | null; batch_id: string | null; order_id: string | null; order_code: string | null; by: string | null };
 export const getTasks = (shopId: string, only: string | null) =>

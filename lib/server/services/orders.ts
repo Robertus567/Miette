@@ -1,7 +1,7 @@
 import "server-only";
 import { discounted } from "../../core/freshness";
 import { rupiah, sum } from "../../core/format";
-import { when } from "../../core/time";
+import { when, whenIn } from "../../core/time";
 import { Oops } from "../oops";
 import { newId, type Q } from "../db";
 import { checkIngredients, notify } from "../notify";
@@ -84,7 +84,7 @@ export async function createOrder(q: Q, shopId: string, d: OrderInput, actor?: {
       {
         kind: "pesanan_baru",
         title: `Pesanan baru dari ${d.customer}`,
-        body: `${items.map((i) => `${i.qty} ${i.name}`).join(", ")}. ${rupiah(total)}, ${d.method === "antar" ? "diantar" : "diambil"} ${when(d.dueAt).toLowerCase()}.`,
+        body: `${items.map((i) => `${i.qty} ${i.name}`).join(", ")}. ${rupiah(total)}, ${d.method === "antar" ? "diantar" : "diambil"} ${whenIn(d.dueAt)}.`,
         href: `/dapur/comptoir?pesanan=${id}`,
         dedupe: `baru:${id}`,
         except: actor?.memberId,

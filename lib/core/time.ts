@@ -55,6 +55,10 @@ export const longDate = (t: Stamp) => {
 
 /** Hari ini 07.30 / Besok 07.30 / Sen, 5 Jan 07.30 */
 export const when = (t: Stamp, now: Stamp = Date.now()) => `${relDay(t, now)} ${clock(t)}`;
+/** Bentuk di tengah kalimat: hanya kata seperti "Besok" yang menjadi huruf kecil, nama hari tidak. */
+export const inline = (s: string) => s.replace(/^(Hari ini|Besok|Lusa|Kemarin)/, (m) => m.toLowerCase());
+export const whenIn = (t: Stamp, now: Stamp = Date.now()) => inline(when(t, now));
+export const relIn = (t: Stamp, now: Stamp = Date.now()) => inline(relDay(t, now));
 export const relDay = (t: Stamp, now: Stamp = Date.now()) => {
   const diff = Math.round((startOfDay(t) - startOfDay(now)) / DAY);
   if (diff === 0) return "Hari ini";

@@ -3,7 +3,7 @@ import { Banknote, Bike, ClipboardPaste, MessageCircle, Pencil, Plus, ShoppingBa
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { cx, rupiah, waLink } from "@/lib/core/format";
-import { HOUR, ago, ms, relDay, clock, toLocalInput, fromLocalInput, when } from "@/lib/core/time";
+import { HOUR, ago, ms, relDay, clock, toLocalInput, fromLocalInput, when, whenIn } from "@/lib/core/time";
 import type { MemberLite, Order, SellItem } from "@/lib/server/queries";
 import { assignOrderTask, cancelOrder, payOrder, saveOrder, sellNow, setOrderStatus } from "@/lib/actions/orders";
 import { readChat } from "@/lib/actions/ai";
@@ -106,7 +106,7 @@ function Detail({ o, onClose, members, shopName, onEdit }: { o: Order | null; on
   const left = o.total - o.paid, next = NEXT[o.status], live = ["baru", "diproses", "siap"].includes(o.status);
   const r = readiness(o);
   const short = o.items.filter((i) => !i.surplus && i.missing + i.coming > 0);
-  const text = o.status === "siap" ? `Halo ${o.customer}, pesanan ${o.code} di ${shopName} sudah siap. ${o.method === "antar" ? "Segera kami antar." : `Bisa diambil ${when(o.due_at).toLowerCase()}.`} Terima kasih.` : `Halo ${o.customer}, ini dari ${shopName} soal pesanan ${o.code}.`;
+  const text = o.status === "siap" ? `Halo ${o.customer}, pesanan ${o.code} di ${shopName} sudah siap. ${o.method === "antar" ? "Segera kami antar." : `Bisa diambil ${whenIn(o.due_at)}.`} Terima kasih.` : `Halo ${o.customer}, ini dari ${shopName} soal pesanan ${o.code}.`;
   return (
     <Dialog open onClose={onClose} tone="#c22852" title={o.customer} sub={`${o.code}. Masuk lewat ${SOURCE[o.source].toLowerCase()}, ${ago(o.created_at)}.`} wide
       foot={live && me.can("comptoir.kelola") ? <><Button look="bahaya" onClick={() => setMode(mode === "batal" ? "" : "batal")} className="mr-auto">Batalkan</Button>{o.status === "siap" && <Button look="garis" busy={busy} onClick={() => go(() => setOrderStatus(o.id, "diproses"))}>Kembalikan ke Diproses</Button>}{next && <Button busy={busy} onClick={() => (next.to === "siap" && short.length ? setMode("langsung") : go(() => setOrderStatus(o.id, next.to), () => next.to === "selesai" && onClose()))}>{next.label}</Button>}</> : undefined}>
