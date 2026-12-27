@@ -219,7 +219,8 @@ export function createRoom(host: HTMLElement, o: RoomOptions) {
     home.dir.set(portrait ? 0.62 : 0.34, portrait ? 0.95 : 0.72, 1).normalize();
     probe.copy(camera, false);
     let lo = 8, hi = 90;
-    const pad = o.preview ? 0.97 : portrait ? 1.28 : 0.94;
+    // Di HP ruangan boleh melewati tepi sedikit supaya bendanya tetap mudah diketuk. Di tablet harus utuh.
+    const pad = o.preview ? 0.97 : portrait ? (st.size.w > 600 ? 1 : 1.28) : 0.94;
     for (let i = 0; i < 22; i++) {
       const d = (lo + hi) / 2;
       probe.position.copy(home.t).addScaledVector(home.dir, d);
