@@ -60,12 +60,19 @@ async function connectLocal(): Promise<Db> {
 }
 
 async function migrate(db: Db) {
-  await db.q("create table if not exists app_meta (key text primary key, value text not null)");
-  const [v] = await db.q<{ value: string }>("select value from app_meta where key='schema'");
-  if (Number(v?.value ?? 0) < SCHEMA_VERSION) {
-    for (const s of SCHEMA) await db.q(s);
-    await db.q("insert into app_meta (key,value) values ('schema',$1) on conflict (key) do update set value=excluded.value", [String(SCHEMA_VERSION)]);
-  }
+  const version = async (q: Q) => {
+    const [t] = await q<{ ada: boolean }>("select to_regclass('app_meta') is not null as ada");
+    return t?.ada ? Number((await q<{ value: string }>("select value from app_meta where key='schema'"))[0]?.value ?? 0) : 0;
+  };
+  // Beberapa server bisa menyala bersamaan. Kunci ini memastikan tabel hanya dibuat oleh satu di antaranya.
+  if ((await version(db.q)) < SCHEMA_VERSION)
+    await db.tx(async (q) => {
+      await q("select pg_advisory_xact_lock(90209)");
+      if ((await version(q)) >= SCHEMA_VERSION) return;
+      await q("create table if not exists app_meta (key text primary key, value text not null)");
+      for (const s of SCHEMA) await q(s);
+      await q("insert into app_meta (key,value) values ('schema',$1) on conflict (key) do update set value=excluded.value", [String(SCHEMA_VERSION)]);
+    });
   const { ensureDemo } = await import("./seed");
   await ensureDemo(db);
 }

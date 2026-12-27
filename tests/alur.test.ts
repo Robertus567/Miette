@@ -7,7 +7,9 @@ import { join } from "node:path";
 /** Pengujian alur lengkap terhadap PostgreSQL lokal (PGlite), memakai layanan yang sama dengan aplikasi. */
 const dir = mkdtempSync(join(tmpdir(), "miette-uji-"));
 process.env.PGLITE_DIR = dir;
-delete process.env.DATABASE_URL;
+// Isi UJI_DATABASE_URL untuk menguji lewat server PostgreSQL, bukan PGlite. Jangan arahkan ke basis data yang dipakai.
+if (process.env.UJI_DATABASE_URL) process.env.DATABASE_URL = process.env.UJI_DATABASE_URL;
+else delete process.env.DATABASE_URL;
 
 const HOUR = 3_600_000;
 type Db = typeof import("../lib/server/db");
