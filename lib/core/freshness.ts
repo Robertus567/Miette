@@ -1,31 +1,57 @@
-import { HOUR, ms, type Stamp } from "./time";
-
-export type Fresh = "hangat" | "segar" | "segera" | "lewat";
-
-/** Keadaan satu kelompok roti di etalase menurut umur simpannya. */
-export function freshness(bakedAt: Stamp, bestUntil: Stamp, now: Stamp = Date.now()): { state: Fresh; ratio: number; hoursLeft: number } {
-  const b = ms(bakedAt);
-  const e = ms(bestUntil);
-  const n = ms(now);
-  const hoursLeft = (e - n) / HOUR;
-  const ratio = Math.max(0, Math.min(1, (e - n) / Math.max(1, e - b)));
-  if (n >= e) return { state: "lewat", ratio: 0, hoursLeft };
-  if (n - b < 2 * HOUR) return { state: "hangat", ratio, hoursLeft };
-  if (ratio <= 0.3) return { state: "segera", ratio, hoursLeft };
-  return { state: "segar", ratio, hoursLeft };
-}
+import { HOUR, MIN, ms, type Stamp } from "./time";
 
 /**
- * Diskon yang disarankan untuk roti yang mendekati batas segar: 20% saat sisa 30% umur simpan,
- * naik bertahap sampai 50% menjelang batas. Harga tidak pernah turun di bawah modal bahan.
+ * Umur roti dibagi empat: baru, segar, hemat, lalu berhenti dijual.
+ *
+ * Pembeli jarang langsung makan, jadi roti berhenti dijual sebelum batas segarnya. Sisa waktu itu
+ * dipakai pembeli di rumah, atau dipakai toko untuk mendonasikan rotinya selagi masih layak.
  */
-export function suggestDiscount(ratio: number, price: number, materialCost: number): number {
-  const raw = 20 + 30 * (1 - Math.min(1, ratio / 0.3));
-  const maxPct = price > 0 ? Math.max(0, (1 - materialCost / price) * 100) : 0;
-  return Math.max(0, Math.floor(Math.min(raw, 50, maxPct) / 5) * 5);
+export type Fresh = "hangat" | "segar" | "hemat" | "simpan" | "lewat";
+export type DiscountRule = { start: number; from: number; to: number };
+export const DEFAULT_RULE: DiscountRule = { start: 40, from: 20, to: 50 };
+
+/** Lama jeda antara berhenti dijual dan batas segar: seperlima umur roti, minimal 2 jam, maksimal 12 jam. */
+export function sellGapHours(shelfHours: number, custom?: number | null): number {
+  const auto = Math.min(12, Math.max(2, shelfHours * 0.2));
+  // Roti yang sangat singkat umurnya tetap punya separuh waktu untuk dijual.
+  return Math.min(shelfHours / 2, custom ?? auto);
+}
+export const sellLifeHours = (shelfHours: number, custom?: number | null) => shelfHours - sellGapHours(shelfHours, custom);
+export const sellUntil = (bakedAt: Stamp, shelfHours: number, custom?: number | null) => ms(bakedAt) + Math.round((sellLifeHours(shelfHours, custom) * HOUR) / MIN) * MIN;
+
+export type LotTime = { baked: number; best: number; sell: number };
+/** Jam roti mulai dijual hemat. Selalu sebelum batas jual. */
+export const discountStart = (l: LotTime, rule: DiscountRule) => Math.min(l.best - ((l.best - l.baked) * rule.start) / 100, l.sell - (l.sell - l.baked) * 0.15);
+
+export function freshness(l: LotTime, now: number, rule: DiscountRule = DEFAULT_RULE): { state: Fresh; ratio: number; hoursLeft: number; sellLeft: number } {
+  const ratio = Math.max(0, Math.min(1, (l.best - now) / Math.max(1, l.best - l.baked)));
+  const rest = { ratio, hoursLeft: (l.best - now) / HOUR, sellLeft: (l.sell - now) / HOUR };
+  if (now >= l.best) return { state: "lewat", ...rest, ratio: 0 };
+  if (now >= l.sell) return { state: "simpan", ...rest };
+  if (now >= discountStart(l, rule)) return { state: "hemat", ...rest };
+  return { state: now - l.baked < 2 * HOUR ? "hangat" : "segar", ...rest };
 }
 
+export type Step = { pct: number; from: number; price: number };
 export const discounted = (price: number, pct: number) => Math.round((price * (1 - pct / 100)) / 100) * 100;
+
+/**
+ * Tangga diskon: potongan naik 5% demi 5% dengan jarak waktu yang sama sampai batas jual.
+ * Harganya tidak pernah turun di bawah modal bahan.
+ */
+export function discountSteps(l: LotTime, price: number, materialCost: number, rule: DiscountRule = DEFAULT_RULE): Step[] {
+  const max = price > 0 ? Math.floor((Math.max(0, 1 - materialCost / price) * 100) / 5) * 5 : 0;
+  const to = Math.min(Math.max(rule.from, rule.to), max);
+  const pcts: number[] = [];
+  for (let p = Math.min(rule.from, to); p <= to && p > 0; p += 5) pcts.push(p);
+  const start = discountStart(l, rule), part = (l.sell - start) / Math.max(1, pcts.length);
+  return pcts.map((pct, i) => ({ pct, from: start + part * i, price: discounted(price, pct) }));
+}
+/** Potongan yang berlaku sekarang. 0 bila belum waktunya atau sudah berhenti dijual. */
+export function discountNow(steps: Step[], l: LotTime, now: number): number {
+  if (now >= l.sell) return 0;
+  return steps.reduce((a, s) => (now >= s.from ? s.pct : a), 0);
+}
 
 /** Saran jumlah panggang: rata-rata terjual + cadangan 10%, dibulatkan ke isi loyang bila dekat. */
 export function suggestBake(soldPerDay: number, leftoverPerDay: number, pcsPerTray: number): number {

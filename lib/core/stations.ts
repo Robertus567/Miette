@@ -7,7 +7,6 @@ export type Station = {
   href: string;
   name: string;
   sub: string;
-  say: string;
   thing: string;
   does: string;
   perm: Perm | "pemilik" | null;
@@ -17,18 +16,20 @@ export type Station = {
 };
 
 export const STATIONS: Station[] = [
-  { key: "bonjour", href: "/dapur", name: "Bonjour", sub: "Ringkasan hari ini", say: "bong-zhur", thing: "Jam dinding", does: "Pekerjaan yang paling mendesak pagi ini, diurutkan menurut jam.", perm: null, zone: "Depan toko", ink: "#2f4fb5", tint: "#eef3fd" },
-  { key: "comptoir", href: "/dapur/comptoir", name: "Comptoir", sub: "Pesanan dan kasir", say: "kong-twar", thing: "Meja layan", does: "Pesanan dari website, chat, dan pembeli yang datang, dalam satu meja.", perm: "comptoir.lihat", zone: "Depan toko", ink: "#c22852", tint: "#fdebf0" },
-  { key: "vitrine", href: "/dapur/vitrine", name: "Vitrine", sub: "Etalase dan produk", say: "vi-trin", thing: "Lemari kaca", does: "Roti yang masih hangat, yang segar, dan yang harus segera dijual.", perm: "vitrine.lihat", zone: "Depan toko", ink: "#a0541a", tint: "#fbefe2" },
-  { key: "sisa", href: "/dapur/derniere-miette", name: "Dernière Miette", sub: "Roti sisa hari ini", say: "der-nyer mi-et", thing: "Peti roti", does: "Roti sisa dijual hemat, didonasikan, atau diolah sebelum terlambat.", perm: "sisa.kelola", zone: "Depan toko", ink: "#8c4a5c", tint: "#f8ebee" },
-  { key: "enseigne", href: "/dapur/enseigne", name: "Enseigne", sub: "Website toko", say: "ong-seny", thing: "Papan nama", does: "Website toko yang disusun sendiri dan langsung menerima pesanan.", perm: "enseigne.kelola", zone: "Depan toko", ink: "#1f75b5", tint: "#e7f3fc" },
-  { key: "fournee", href: "/dapur/fournee", name: "Fournée", sub: "Jadwal oven", say: "fur-ne", thing: "Oven batu", does: "Jam aduk, istirahat, dan panggang dihitung mundur dari jam ambil.", perm: "fournee.lihat", zone: "Dapur", ink: "#c23f1c", tint: "#fdeee8" },
-  { key: "garde", href: "/dapur/garde-manger", name: "Garde-Manger", sub: "Stok bahan", say: "gard mong-zhe", thing: "Rak bahan", does: "Stok tepung, mentega, dan telur beserta tanggal kedaluwarsanya.", perm: "garde.lihat", zone: "Dapur", ink: "#3f7a34", tint: "#edf6e9" },
-  { key: "brigade", href: "/dapur/brigade", name: "Brigade", sub: "Tugas dan tim", say: "bri-gad", thing: "Papan tulis dan celemek", does: "Siapa mengerjakan apa, sampai jam berapa, dengan izin masing-masing.", perm: null, zone: "Dapur", ink: "#6a4fc0", tint: "#f0ecfb" },
-  { key: "prix", href: "/dapur/juste-prix", name: "Juste Prix", sub: "Harga yang adil", say: "zhust pri", thing: "Timbangan kuningan", does: "Modal per buah sampai gram terakhir, lalu harga jual yang masuk akal.", perm: "prix.pakai", zone: "Ruang hitung", ink: "#8a5d00", tint: "#fff5d6" },
-  { key: "caisse", href: "/dapur/caisse", name: "Caisse", sub: "Uang masuk dan keluar", say: "kes", thing: "Mesin kasir", does: "Uang masuk dan keluar, sebagian besar tercatat sendiri.", perm: "caisse.lihat", zone: "Ruang hitung", ink: "#157069", tint: "#e5f5f3" },
-  { key: "atur", href: "/dapur/pengaturan", name: "Pengaturan", sub: "Toko, oven, akun", say: "", thing: "Gantungan kunci", does: "Jam buka, jumlah loyang oven, upah, dan kata sandi.", perm: null, zone: "Ruang hitung", ink: "#4a5474", tint: "#eef1f7" },
+  { key: "bonjour", href: "/dapur", name: "Hari Ini", sub: "Yang perlu dikerjakan", thing: "Jam dinding", does: "Pekerjaan paling mendesak hari ini, diurutkan menurut jam.", perm: null, zone: "Depan toko", ink: "#2f4fb5", tint: "#eef3fd" },
+  { key: "comptoir", href: "/dapur/pesanan", name: "Pesanan", sub: "Pesanan masuk dan kasir", thing: "Meja kasir", does: "Pesanan dari website, chat, dan pembeli yang datang ada di satu tempat.", perm: "comptoir.lihat", zone: "Depan toko", ink: "#c22852", tint: "#fdebf0" },
+  { key: "vitrine", href: "/dapur/etalase", name: "Etalase & Menu", sub: "Stok roti dan daftar menu", thing: "Lemari kaca", does: "Roti yang siap dijual hari ini, dan daftar menu beserta resepnya.", perm: "vitrine.lihat", zone: "Depan toko", ink: "#a0541a", tint: "#fbefe2" },
+  { key: "sisa", href: "/dapur/roti-sisa", name: "Roti Sisa", sub: "Diskon dan donasi", thing: "Peti roti", does: "Roti yang belum laku didiskon otomatis, didonasikan, atau diolah lagi.", perm: "sisa.kelola", zone: "Depan toko", ink: "#8c4a5c", tint: "#f8ebee" },
+  { key: "enseigne", href: "/dapur/website", name: "Website Toko", sub: "Halaman untuk pembeli", thing: "Papan nama", does: "Website toko yang kamu susun sendiri dan langsung menerima pesanan.", perm: "enseigne.kelola", zone: "Depan toko", ink: "#1f75b5", tint: "#e7f3fc" },
+  { key: "fournee", href: "/dapur/jadwal", name: "Jadwal Produksi", sub: "Kapan mulai, kapan siap", thing: "Oven batu", does: "Jam mulai membuat roti dihitung mundur dari jam pesanan diambil.", perm: "fournee.lihat", zone: "Dapur", ink: "#c23f1c", tint: "#fdeee8" },
+  { key: "garde", href: "/dapur/stok", name: "Stok Bahan", sub: "Sisa bahan dan belanja", thing: "Rak bahan", does: "Sisa tepung, mentega, dan telur beserta tanggal kedaluwarsanya.", perm: "garde.lihat", zone: "Dapur", ink: "#3f7a34", tint: "#edf6e9" },
+  { key: "brigade", href: "/dapur/tim", name: "Tim & Tugas", sub: "Siapa mengerjakan apa", thing: "Papan tulis dan celemek", does: "Bagi tugas ke karyawan dan atur apa saja yang boleh mereka buka.", perm: null, zone: "Dapur", ink: "#6a4fc0", tint: "#f0ecfb" },
+  { key: "prix", href: "/dapur/harga", name: "Harga Jual", sub: "Modal dan untung tiap roti", thing: "Timbangan kuningan", does: "Modal satu roti dan harga jual yang menguntungkan.", perm: "prix.pakai", zone: "Ruang hitung", ink: "#8a5d00", tint: "#fff5d6" },
+  { key: "caisse", href: "/dapur/keuangan", name: "Keuangan", sub: "Uang masuk dan keluar", thing: "Buku kas", does: "Uang masuk dan keluar, sebagian besar tercatat sendiri.", perm: "caisse.lihat", zone: "Ruang hitung", ink: "#157069", tint: "#e5f5f3" },
+  { key: "atur", href: "/dapur/pengaturan", name: "Pengaturan", sub: "Jam buka, oven, diskon", thing: "Gantungan kunci", does: "Jam buka, oven, aturan diskon, biaya, dan kata sandi.", perm: null, zone: "Ruang hitung", ink: "#4a5474", tint: "#eef1f7" },
 ];
 export const station = (k: StationKey) => STATIONS.find((s) => s.key === k)!;
-export const stationImg = (k: StationKey) => `/stasiun/${k}.webp`;
+export const stationImg = (k: StationKey) => `/stasiun/${k}.webp?v=2`;
+/** Tanda halaman fitur, misalnya /fitur#harga. */
+export const anchor = (k: StationKey) => (k === "bonjour" ? "hari-ini" : station(k).href.split("/").pop()!);
 export const ZONES = ["Depan toko", "Dapur", "Ruang hitung"] as const;
