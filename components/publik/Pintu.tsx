@@ -3,7 +3,7 @@ import { Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { login, signup } from "@/lib/actions/auth";
-import { Button, Field, Input } from "@/components/ui";
+import { Button, Field, Img, Input } from "@/components/ui";
 import { useAct } from "@/components/ui";
 import { Try } from "./Try";
 
@@ -13,7 +13,7 @@ function Sandi({ value, onChange, auto, hint }: { value: string; onChange: (s: s
 }
 const Bingkai = ({ title, sub, children, foot }: { title: string; sub: string; children: ReactNode; foot: ReactNode }) => (
   <div className="wadah grid max-w-[68rem] items-stretch py-8 lg:grid-cols-[1fr_1.05fr] lg:py-14">
-    <div className="hidden place-content-center justify-items-center rounded-l-[28px] bg-beurre p-10 text-center lg:grid">{/* eslint-disable-next-line @next/next/no-img-element */}<img src="/orang/kawan.webp" alt="" width={300} height={300} className="h-72 object-contain" /><p className="judul mt-5 max-w-[16ch] text-[1.8rem]">Selamat datang di dapur</p></div>
+    <div className="hidden place-content-center justify-items-center rounded-l-[28px] bg-beurre p-10 text-center lg:grid"><Img src="/orang/kawan.webp" size={300} eager className="h-72 w-auto object-contain" /><p className="judul mt-5 max-w-[16ch] text-[1.8rem]">Selamat datang di dapur</p></div>
     <div className="rounded-[28px] border border-line bg-white p-6 sm:p-10 lg:rounded-l-none"><h1 className="judul text-[clamp(2rem,1.6rem+1.6vw,2.7rem)]">{title}</h1><p className="mt-2 mb-7 text-mute">{sub}</p>{children}<div className="mt-7 border-t border-line pt-6">{foot}</div></div>
   </div>
 );
@@ -31,7 +31,7 @@ export function Daftar() {
   const [f, setF] = useState({ name: "", shop: "", city: "", email: "", password: "" });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   return (
-    <Bingkai title="Buka tokomu" sub="Gratis. Setelah ini kamu bisa mencatat produk pertama dan menyalakan oven." foot={<div className="grid gap-4"><p>Sudah punya akun? <Link href="/masuk" className="font-semibold text-bleu-600 underline underline-offset-4">Masuk</Link></p><Try look="lembut" size="md">Coba tanpa akun</Try></div>}>
+    <Bingkai title="Buka tokomu" sub="Gratis. Setelah ini kamu bisa langsung mengisi menu dan mencatat pesanan pertama." foot={<div className="grid gap-4"><p>Sudah punya akun? <Link href="/masuk" className="font-semibold text-bleu-600 underline underline-offset-4">Masuk</Link></p><Try look="lembut" size="md">Coba tanpa akun</Try></div>}>
       <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); go(() => signup(f)); }}>
         <Field label="Nama kamu"><Input value={f.name} required minLength={2} maxLength={60} autoComplete="name" onChange={set("name")} /></Field>
         <div className="grid gap-4 sm:grid-cols-[1.4fr_1fr]"><Field label="Nama bakery"><Input value={f.shop} required minLength={2} maxLength={60} autoComplete="organization" onChange={set("shop")} /></Field><Field label="Kota"><Input value={f.city} maxLength={60} autoComplete="address-level2" onChange={set("city")} /></Field></div>

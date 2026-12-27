@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* HP yang dimiringkan: tingginya sempit, jadi hiasan dan menu yang berulang disembunyikan. */
+@custom-variant pendek (@media (max-height: 500px) and (orientation: landscape));
+
 @theme {
   --font-sans: "Hanken Grotesk Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-display: "Yeseva One", Georgia, "Times New Roman", serif;
@@ -57,6 +60,8 @@
 }
 
 @layer base {
+  /* Isi yang panjang tidak boleh mendorong kisi satu kolom melewati layar. Kelas grid-cols-* tetap menang. */
+  .grid { grid-template-columns: minmax(0, 1fr); }
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 6rem; }
   body { background: var(--color-milk); color: var(--color-ink); font-family: var(--font-sans); font-size: 1.0625rem; line-height: 1.6; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; overflow-wrap: break-word; }
   em, i, cite, address { font-style: normal; }

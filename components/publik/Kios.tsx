@@ -7,6 +7,9 @@ import type { CostResult } from "@/lib/core/pricing";
 import type { Kios as Api } from "@/components/three/kios";
 import { PriceBar } from "@/components/PriceParts";
 import { Mark } from "@/components/brand";
+import { Img } from "@/components/ui";
+import { Simulasi } from "./Peraga";
+import { Try } from "./Try";
 
 export type Choice = { key: string; name: string; art: string; price: number; cost: CostResult };
 export function Kios({ items, children }: { items: Choice[]; children: React.ReactNode }) {
@@ -36,12 +39,14 @@ export function Kios({ items, children }: { items: Choice[]; children: React.Rea
         </div>
       </div>
       <div className="wadah pb-12 lg:pb-16">
-        <div className="grid gap-6 rounded-[26px] bg-white p-5 sm:p-7 lg:grid-cols-[21rem_1fr] lg:gap-10">
-          <div>
-            <h2 className="judul judul-3">Roti mana yang mau dibelah harganya?</h2>
-            <div className="mt-4 flex gap-2" role="group" aria-label="Pilih roti">{items.map((x, n) => <button key={x.key} type="button" aria-label={x.name} aria-pressed={n === i} onClick={() => { setI(n); api.current?.select(n); }} className="grid aspect-square min-w-0 flex-1 place-items-center rounded-2xl bg-bleu-50 p-1 transition-colors hover:bg-bleu-100 aria-pressed:bg-beurre">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={artSrc(x.art)} alt="" width={72} height={72} className="size-full object-contain" /></button>)}</div>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 rounded-[26px] bg-white p-5 sm:p-7 lg:grid-cols-[21rem_minmax(0,1fr)] lg:gap-10">
+          <div className="flex flex-col">
+            <h2 className="judul judul-3">Dari harga jual roti, berapa untungmu?</h2>
+            <p className="mt-2 text-mute">Pilih satu roti untuk melihat pembagian harganya.</p>
+            <div className="mt-4 flex gap-2" role="group" aria-label="Pilih roti">{items.map((x, n) => <button key={x.key} type="button" aria-label={x.name} aria-pressed={n === i} onClick={() => { setI(n); api.current?.select(n); }} className="grid aspect-square min-w-0 flex-1 place-items-center rounded-2xl bg-bleu-50 p-1 transition-colors hover:bg-bleu-100 aria-pressed:bg-beurre"><Img src={artSrc(x.art)} size={64} eager className="size-full object-contain" /></button>)}</div>
           </div>
-          <div aria-live="polite"><p className="mb-3 flex flex-wrap items-baseline justify-between gap-x-5"><span className="judul text-[1.5rem]">{now.name}</span><span className="angka text-lg">dijual <b className="font-semibold">{rupiah(now.price)}</b></span></p><PriceBar parts={now.cost.perPiece} hpp={now.cost.hpp} price={now.price} /></div>
+          <div aria-live="polite"><p className="mb-3 flex flex-wrap items-baseline justify-between gap-x-5"><span className="judul text-[1.5rem]">{now.name}</span><span className="angka text-lg">dijual <b className="font-semibold">{rupiah(now.price)}</b></span></p><PriceBar cost={now.cost} price={now.price} /></div>
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-5 lg:col-span-2"><Simulasi className="min-w-0 flex-1 basis-72">Ini contoh fitur Harga Jual. Di tokomu, angkanya dihitung dari resep dan biayamu sendiri.</Simulasi><Try to="/dapur/harga" look="lembut" size="md">Coba fitur Harga Jual</Try></div>
         </div>
       </div>
     </section>
