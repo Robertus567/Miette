@@ -21,7 +21,7 @@ export function Chat({ inKitchen = false, starters, className, ask, dark }: { in
     setWait(true);
     let reply: Msg;
     try {
-      const r = await askMiette(next.slice(-9).map(({ role, text }) => ({ role, text })).filter((m, i) => i > 0 || m.role === "user"), inKitchen);
+      const r = await askMiette(next.slice(-9).map(({ role, text }) => ({ role, text: text.slice(0, 1200) })).filter((m, i) => i > 0 || m.role === "user"), inKitchen);
       reply = r.ok ? { role: "model", text: r.data.text, related: r.data.related, offline: r.data.source === "catatan" } : { role: "model", text: r.error };
     } catch {
       reply = { role: "model", text: "Sambungan terputus. Coba kirim lagi sebentar lagi." };

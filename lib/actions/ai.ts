@@ -3,7 +3,7 @@ import { z } from "zod";
 import { FACTS, findFacts } from "@/lib/core/kb";
 import { parseChat, type ChatDraft } from "@/lib/core/parseChat";
 import { can } from "@/lib/core/perms";
-import { clock, fromLocalInput, longDate, toLocalInput, when } from "@/lib/core/time";
+import { clock, fromLocalInput, longDate, toLocalInput, when, dayKey } from "@/lib/core/time";
 import { rupiah, qtyUnit } from "@/lib/core/format";
 import { clientIp, getSession, guard, Oops, rateLimit, type Session } from "@/lib/server/auth";
 import { one, q } from "@/lib/server/db";
@@ -12,7 +12,7 @@ import { run, type Result } from "@/lib/server/result";
 
 const RULES = `Kamu adalah Miette, burung gereja kecil yang menjadi asisten aplikasi Miette untuk UMKM bakery di Indonesia.
 Jawab dalam bahasa Indonesia yang hangat, sopan, dan ringkas (maksimal 5 kalimat, atau daftar pendek bila berupa langkah).
-Gunakan HANYA pengetahuan di bawah untuk hal tentang aplikasi. Bila tidak ada, katakan belum tahu dan sarankan membuka mode coba.
+Gunakan HANYA pengetahuan di bawah untuk hal tentang aplikasi. Bila tidak ada, katakan belum tahu dan sarankan membuka mode coba. Jangan menyebut mode coba bila jawabannya sudah ada.
 Pertanyaan umum seputar usaha roti, resep, dan harga boleh dijawab singkat dan praktis, lalu kaitkan dengan fitur yang membantu.
 Tolak dengan halus topik di luar bakery, usaha kecil, dan aplikasi ini.
 Tulis teks biasa tanpa markdown, tanpa emoji, tanpa tanda bintang. Untuk daftar, awali baris dengan "- ".
@@ -37,7 +37,7 @@ async function shopContext(s: Session): Promise<string> {
     out.push(`Jadwal oven (${rows.length}):`, ...rows.map((r) => `- ${r.qty} ${r.name} di ${r.oven}, status ${r.status}, aduk ${when(r.prep_start)}, masuk oven ${clock(r.bake_start)}.`));
   }
   if (can(s, "garde.lihat")) {
-    const rows = await q<{ name: string; unit: string; stock: number; min_qty: number }>("select i.name, i.unit, i.min_qty, coalesce(sum(l.qty),0)::float8 as stock from ingredients i left join ingredient_lots l on l.ingredient_id=i.id where i.shop_id=$1 group by i.id having coalesce(sum(l.qty),0) <= i.min_qty limit 12", [s.shopId]);
+    const rows = await q<{ name: string; unit: string; stock: number; min_qty: number }>("select i.name, i.unit, i.min_qty, coalesce(sum(l.qty),0)::float8 as stock from ingredients i left join ingredient_lots l on l.ingredient_id=i.id and (l.expires_on is null or l.expires_on >= $2::date) where i.shop_id=$1 group by i.id having coalesce(sum(l.qty),0) <= i.min_qty limit 12", [s.shopId, dayKey(Date.now())]);
     out.push(rows.length ? `Bahan menipis: ${rows.map((r) => `${r.name} sisa ${qtyUnit(r.stock, r.unit)}`).join(", ")}.` : "Tidak ada bahan yang menipis.");
   }
   return out.join("\n");

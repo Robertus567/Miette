@@ -10,7 +10,7 @@ import { ago, duration, when, whenIn } from "@/lib/core/time";
 import type { Lot, Product } from "@/lib/server/queries";
 import { archiveProduct, saveProduct } from "@/lib/actions/kitchen";
 import { PhotoPick } from "@/components/PhotoPick";
-import { Area, Badge, Button, Confirm, Dialog, Empty, Field, IconButton, Img, Input, NumberInput, Segment, Select, Switch, useAct, useNow, type Tone } from "@/components/ui";
+import { Area, Badge, Button, Confirm, Dialog, Empty, Field, IconButton, Img, Input, NumberInput, Segment, Select, Switch, useAct, useNow, type Tone, toast } from "@/components/ui";
 import { useMe } from "./ctx";
 import { Kop } from "./Kop";
 
@@ -91,7 +91,12 @@ function ProductForm({ p, ings, cats, onClose }: { p: Product | null; ings: Ing[
   const [recipe, setRecipe] = useState(p?.recipe ?? []);
   const set = (x: Partial<typeof f>) => setF((o) => ({ ...o, ...x }));
   const n = (k: "yieldPcs" | "pcsPerTray" | "prepMin" | "proofMin" | "bakeMin" | "coolMin" | "bakeTemp" | "laborMin" | "shelfHours" | "leadHours", label: string, unit: string, hint?: string, max = 1440) => <Field label={label} hint={hint}><NumberInput value={f[k]} max={max} unit={unit} onChange={(v) => set({ [k]: Math.round(v) })} /></Field>;
-  const save = () => go(() => saveProduct({ ...f, id: p?.id, art: f.photo.startsWith("art:") ? f.photo.slice(4) : (p?.art ?? "croissant"), imageId: f.photo.startsWith("/api/gambar/") ? f.photo.slice(12) : null, recipe: recipe.filter((r) => r.ingredientId && r.qty > 0) }), onClose);
+  const kosong = recipe.find((r) => !(r.qty > 0));
+  const save = () => {
+    // Bahan tanpa takaran tidak boleh hilang diam-diam dari resep.
+    if (kosong) { setTab("resep"); toast(`Takaran ${ings.find((x) => x.id === kosong.ingredientId)?.name ?? "bahan"} belum diisi`, "salah", { sub: "Isi takarannya, atau lepas bahan itu dari resep." }); return; }
+    go(() => saveProduct({ ...f, id: p?.id, art: f.photo.startsWith("art:") ? f.photo.slice(4) : (p?.art ?? "croissant"), imageId: f.photo.startsWith("/api/gambar/") ? f.photo.slice(12) : null, recipe }), onClose);
+  };
   const free = ings.filter((i) => !recipe.some((r) => r.ingredientId === i.id));
   return (
     <Dialog open wide onClose={onClose} tone="#a0541a" title={p ? p.name : "Produk baru"} sub="Data ini dipakai website, jadwal oven, stok bahan, dan harga sekaligus."
