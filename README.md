@@ -2,7 +2,7 @@
 
 Ruang kerja digital untuk UMKM bakery. Miette menyatukan pesanan, jadwal oven, stok bahan, harga jual, tim, keuangan, dan website toko di satu dapur 3D.
 
-*Miette* berarti remah roti dalam bahasa Prancis. Untung bakery kecil sering hilang dari hal sekecil itu: gram bahan yang tidak dihitung dan roti yang tidak terjual.
+Miette berarti remah roti dalam bahasa Prancis. Untung bakery kecil sering hilang dari hal sekecil itu: gram bahan yang tidak dihitung dan roti yang tidak terjual.
 
 Dibuat untuk ITC 9.0, bidang Web Development, sektor **Digitalisasi UMKM & Ekonomi Lokal**.
 
@@ -18,24 +18,27 @@ Dibuat untuk ITC 9.0, bidang Web Development, sektor **Digitalisasi UMKM & Ekono
 | Oven penuh di jam yang salah | Jadwal dihitung mundur dari jam ambil dan mencari celah oven yang kosong |
 | Harga dikira-kira | Modal per buah menghitung bahan, upah, oven, kemasan, dan adonan tercecer |
 | Bahan habis saat dibutuhkan | Stok berkurang otomatis menurut resep, dengan peringatan dan daftar belanja |
-| Roti sore dibuang | Harga hemat disarankan menurut umur roti, tidak di bawah modal bahan |
+| Roti sore dibuang | Harga turun bertahap menurut umur roti, tidak di bawah modal bahan, dan berhenti dijual sebelum batas segarnya |
 
 ## Fitur
 
 Setiap fitur adalah satu benda di ruang 3D. Semua fitur juga tersedia dalam tampilan 2D.
 
-| Nama | Benda | Kegunaan |
+| Fitur | Benda di ruang 3D | Kegunaan |
 | --- | --- | --- |
-| Bonjour | Jam dinding | Garis waktu pekerjaan hari ini |
-| Comptoir | Meja layan | Pesanan, uang muka, kasir cepat, pembaca chat |
-| Fournée | Oven batu | Penjadwal oven: aduk, istirahat, panggang, dingin |
-| Vitrine | Lemari kaca | Etalase, produk, resep, umur simpan |
-| Dernière Miette | Peti roti | Penyelamatan roti sisa: hemat, donasi, olah |
-| Garde-Manger | Rak bahan | Stok per kemasan, kedaluwarsa, daftar belanja |
-| Juste Prix | Timbangan | Modal, harga jual tiga saluran, simulasi bahan naik |
-| Caisse | Mesin kasir | Uang masuk dan keluar, grafik, unduhan CSV |
-| Brigade | Papan tulis | Tugas, anggota, dan izin per fitur |
-| Enseigne | Papan nama | Website toko dengan editor seret dan lepas |
+| Hari Ini | Jam dinding | Yang perlu dilihat dan urutan kerja menurut jam |
+| Pesanan | Meja kasir | Pesanan website, chat, dan kasir, uang muka, kembalian |
+| Etalase & Menu | Lemari kaca | Roti siap jual, daftar menu, resep, waktu pembuatan |
+| Roti Sisa | Peti roti | Diskon otomatis menurut umur roti, donasi, olah lagi |
+| Website Toko | Papan nama | Website toko dengan editor: tulisan diketik langsung di halamannya |
+| Jadwal Produksi | Oven batu | Jam mulai, masuk oven, dan siap, dihitung mundur dari jam ambil |
+| Stok Bahan | Rak bahan | Sisa bahan, kedaluwarsa, daftar belanja |
+| Tim & Tugas | Papan tulis | Tugas, anggota, dan izin tiap orang |
+| Harga Jual | Timbangan | Modal, untung, dan saran harga tiap roti |
+| Keuangan | Meja buku kas | Uang masuk dan keluar, grafik, unduhan CSV |
+| Pengaturan | Gantungan kunci | Data toko, jam buka per hari, oven, biaya, diskon |
+
+Ruang 3D bisa dilihat utuh dari atas atau dijelajahi dengan sudut pandang orang pertama.
 
 Ditambah notifikasi 16 jenis yang mengikuti izin penerimanya, asisten AI, kalkulator takaran tanpa akun, dan mode coba berisi toko contoh yang benar-benar berjalan.
 
@@ -54,8 +57,8 @@ Alur yang disarankan:
 1. Buka beranda, tekan **Coba sebagai pemilik bakery**.
 2. Tekan **Pesan lewat website**, lalu kirim satu pesanan.
 3. Kembali ke dapur. Lonceng berbunyi tanpa memuat ulang halaman.
-4. Terima pesanan di Comptoir, lalu buka Fournée dan masukkan ke jadwal.
-5. Jalankan panggangannya, lalu lihat stok, etalase, dan Caisse berubah.
+4. Terima pesanan di **Pesanan**, lalu buka **Jadwal Produksi** dan tekan **Pakai saran ini**.
+5. Jalankan panggangannya, lalu lihat Stok Bahan, Etalase, dan Keuangan ikut berubah.
 
 ## Menjalankan di komputer sendiri
 
@@ -118,11 +121,11 @@ scripts/        penjalan lokal dan pembuat gambar dari model 3D
 npm test
 ```
 
-Mencakup penjadwal oven, harga, umur roti, pemakaian stok, dan alur lengkap dari pesanan website sampai pembayaran.
+Mencakup penjadwal oven, harga, umur roti, pemakaian stok, pembaca chat, harga di keranjang, dan alur lengkap dari pesanan website sampai pembayaran. Jumlahnya 124 uji.
 
 ## Batasan
 
 - Pembayaran dicatat, belum diproses secara online.
-- Pengiriman belum tersambung ke layanan kurir.
+- Pesanan diambil di toko, belum ada layanan antar.
 - Aplikasi membutuhkan koneksi internet, kecuali dijalankan di komputer sendiri.
 - Waktu memakai zona WIB.
