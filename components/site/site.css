@@ -1,0 +1,40 @@
+.situs { font-size: 1.0625rem; line-height: 1.6; overflow-x: clip; }
+.situs .s-judul { font-family: var(--disp); font-weight: var(--dispw); line-height: 1.14; text-wrap: balance; overflow-wrap: break-word; }
+.situs .s-h1 { font-size: clamp(2.2rem, 1.35rem + 4.2cqi, 4.1rem); }
+.situs .s-h2 { font-size: clamp(1.8rem, 1.35rem + 2.1cqi, 2.8rem); }
+.situs .s-teks { font-size: 1.14rem; max-width: 60ch; white-space: pre-line; color: var(--mut); }
+.situs .s-wadah { width: 100%; max-width: 74rem; margin-inline: auto; padding-inline: clamp(1.15rem, 4cqi, 2.5rem); }
+
+.s-bagian { background: var(--bg); color: var(--fg); --fg: var(--ink); --mut: var(--mutedink); --acc: var(--brand); --accfg: var(--onbrand); --card: #fff; --cardfg: var(--ink); --tile: var(--soft); --garis: var(--line); }
+.s-bagian[data-bg="polos"] { --card: color-mix(in srgb, var(--soft) 42%, #fff); }
+.s-bagian[data-bg="lembut"] { background: var(--soft); --mut: color-mix(in srgb, var(--ink) 82%, var(--soft)); --tile: #fff; --garis: color-mix(in srgb, var(--ink) 22%, transparent); }
+.s-bagian[data-bg="warna"] { background: var(--brand); --fg: var(--onbrand); --mut: var(--onbrand); --acc: #fff; --accfg: var(--brand); --tile: rgb(255 255 255 / .16); --garis: rgb(255 255 255 / .4); }
+.s-bagian[data-bg="gelap"] { background: var(--dark); --fg: #fff; --mut: rgb(255 255 255 / .86); --acc: var(--soft); --accfg: var(--ink); --tile: rgb(255 255 255 / .1); --garis: rgb(255 255 255 / .32); }
+.s-bagian [class*="bg-(--card)"] { --tile: var(--soft); --acc: var(--brand); --accfg: var(--onbrand); }
+.s-bagian[data-rata="tengah"] { text-align: center; }
+.s-bagian[data-rata="tengah"] .s-kepala { display: grid; justify-items: center; }
+.s-bagian[data-rata="tengah"] .s-aksi { justify-content: center; display: flex; }
+
+.s-btn { display: inline-flex; align-items: center; justify-content: center; gap: .55rem; min-height: 3.1rem; padding: .55rem 1.5rem; border-radius: var(--rs); background: var(--acc, var(--brand)); color: var(--accfg, var(--onbrand)); font-weight: 650; transition: filter .15s; }
+.s-btn:hover { filter: brightness(.93); }
+.s-btn:disabled { opacity: .55; }
+.s-btn-2 { background: var(--soft); color: var(--ink); }
+.s-tambah { min-height: 2.75rem; padding: .4rem 1.2rem; border-radius: var(--rs); border: 1.5px solid var(--acc, var(--brand)); color: var(--acc, var(--brand)); font-weight: 650; transition: background .15s, color .15s; }
+.s-tambah:hover { background: var(--acc, var(--brand)); color: var(--accfg, var(--onbrand)); }
+.s-step { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: var(--rs); background: var(--acc, var(--brand)); color: var(--accfg, var(--onbrand)); }
+.s-step:disabled { opacity: .4; }
+.situs :focus-visible, .s-lembar :focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+
+/* Kanopi toko di bawah menu, memakai warna tema. */
+.s-kanopi { height: 22px; background: repeating-linear-gradient(to right, var(--brand) 0 28px, var(--soft) 28px 56px); -webkit-mask: linear-gradient(#000, #000) no-repeat 0 0 / 100% 9px, radial-gradient(circle at 14px 8px, #000 13.4px, transparent 14px) repeat-x 0 0 / 28px 22px; mask: linear-gradient(#000, #000) no-repeat 0 0 / 100% 9px, radial-gradient(circle at 14px 8px, #000 13.4px, transparent 14px) repeat-x 0 0 / 28px 22px; margin-bottom: -22px; position: relative; z-index: 2; }
+.s-bagian:first-child { padding-top: 4.4rem; }
+.s-bagian:first-child[data-jarak="rapat"] { padding-top: 2.5rem; padding-bottom: 1.1rem; }
+.s-bagian[data-bg="lembut"] + .s-bagian[data-bg="lembut"], .s-bagian[data-bg="polos"] + .s-bagian[data-bg="polos"], .s-bagian[data-bg="warna"] + .s-bagian[data-bg="warna"], .s-bagian[data-bg="gelap"] + .s-bagian[data-bg="gelap"] { padding-top: 0; }
+/* Papan rak etalase: menyambung dari satu roti ke roti berikutnya. */
+.s-rak { border-bottom: 9px solid var(--acc); display: flex; align-items: flex-end; min-height: 9rem; }
+.s-tanya summary::-webkit-details-marker { display: none; }
+.s-tanya[open] summary svg { transform: rotate(45deg); }
+
+.s-lembar { width: min(62rem, 100vw); max-width: 100vw; max-height: 94dvh; margin: auto; padding: 0; border: 0; border-radius: var(--r); background: #fff; color: var(--ink); --card: #fff; --cardfg: var(--ink); --tile: var(--soft); overflow-y: auto; }
+.s-lembar::backdrop { background: rgb(15 20 45 / .55); }
+@media (max-width: 640px) { .s-lembar { margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; } }

@@ -26,7 +26,7 @@ const CHOCO = "#4a2616";
 let detail = 1;
 
 /** Permukaan dari fungsi (u, v) -> titik dan warna. */
-function surface(nu: number, nv: number, f: (u: number, w: number) => { p: V; c: THREE.Color }, flip = false) {
+function surface(nu: number, nv: number, f: (u: number, w: number) => { p: V; c: THREE.Color }, flip?: boolean) {
   nu = Math.max(6, Math.round(nu * detail));
   nv = Math.max(10, Math.round(nv * detail));
   const pos: number[] = [];
@@ -39,6 +39,19 @@ function surface(nu: number, nv: number, f: (u: number, w: number) => { p: V; c:
       colr.push(c.r, c.g, c.b);
     }
   const w = nv + 1;
+  if (flip === undefined) {
+    // Arah muka dihitung dari volume bertanda, jadi badan roti tidak pernah terbalik dan tampak bolong.
+    const P = (k: number) => v(pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]), o = v(0, 0, 0);
+    for (let k = 0; k < pos.length / 3; k++) o.add(P(k));
+    o.divideScalar(pos.length / 3);
+    let vol = 0;
+    for (let i = 0; i < nu; i++)
+      for (let j = 0; j < nv; j++) {
+        const a = i * w + j, A = P(a).sub(o), B = P(a + 1).sub(o), C = P(a + w).sub(o), D = P(a + w + 1).sub(o);
+        vol += A.dot(B.clone().cross(C)) + B.dot(D.cross(C));
+      }
+    flip = vol < 0;
+  }
   for (let i = 0; i < nu; i++)
     for (let j = 0; j < nv; j++) {
       const a = i * w + j;
@@ -138,7 +151,7 @@ function loafGeo(len: number, r: number, cuts: number, o: { taper?: number; flou
 
 /** Roti bulat dengan goresan bilah berbentuk daun. */
 function bouleGeo() {
-  return surface(80, 120, (u, w) => {
+  return surface(150, 130, (u, w) => {
     const th = w * Math.PI * 2;
     const ph = u * Math.PI;
     const y = Math.cos(ph);
@@ -151,7 +164,9 @@ function bouleGeo() {
     const cut = Math.max(line, leaf) * top;
     const r = 0.86 * (1 - 0.075 * cut + 0.014 * noise(x * 4, z * 4, y * 3));
     let c = mix(CRUST.gold, CRUST.brown, 0.35 + 0.35 * y + 0.25 * noise(x * 3, z * 3, y));
-    c = mix(c, col("#fff3da"), smooth(0.0, 0.75, noise(x * 2.2, z * 2.2, y) * 0.6 + 0.35) * top * 0.42);
+    // Cincin tepung bekas keranjang rotan, seperti boule yang diistirahatkan semalam.
+    const ring = smooth(0.15, 0.75, Math.sin(ph * 25)) * smooth(0.02, 0.3, y) * (0.62 + 0.38 * noise(x * 5, z * 5, y));
+    c = mix(c, col("#fff3da"), ring * 0.5);
     c = mix(c, CRUST.pale, cut);
     return { p: v(x * r, y * r * (y < 0 ? 0.45 : 0.72), z * r), c };
   });

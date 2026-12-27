@@ -242,3 +242,16 @@ export async function getToday(s: Session) {
   };
 }
 export type Today = Awaited<ReturnType<typeof getToday>>;
+
+/* ---------- Pelacakan untuk pembeli ---------- */
+/** Hanya mengembalikan yang boleh dilihat siapa pun yang memegang kodenya: tanpa nomor, alamat, dan nama belakang. */
+export async function trackOrder(shopId: string, code: string) {
+  if (!/^[A-Z0-9-]{4,20}$/i.test(code)) return null;
+  const o = await one<{ id: string; code: string; customer: string; status: string; method: string; due_at: string; total: number; paid: number }>("select id, code, customer, status, method, due_at, total, paid from orders where shop_id=$1 and code=$2", [shopId, code.toUpperCase()]);
+  if (!o) return null;
+  const [items, bake] = await Promise.all([
+    q<{ name: string; qty: number; price: number }>("select name, qty, price from order_items where order_id=$1 order by id", [o.id]),
+    one<{ n: number }>("select count(*)::int as n from batches b where b.shop_id=$1 and b.status in ('panggang','selesai') and b.bake_end between $3::timestamptz - interval '20 hours' and $3::timestamptz and b.product_id in (select product_id from order_items where order_id=$2)", [shopId, o.id, o.due_at]),
+  ]);
+  return { ...o, customer: o.customer.split(" ")[0], items, baking: o.status === "diproses" && (bake?.n ?? 0) > 0 };
+}

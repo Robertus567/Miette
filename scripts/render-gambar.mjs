@@ -11,11 +11,27 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { makeBread } from "@/components/three/breads";
 import { makeStation } from "@/components/three/props";
 import { makePerson, makeSparrow, LOOKS, animateBird } from "@/components/three/characters";
-const SIZE = 640;
+const SIZE = 720;
 const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 r.setSize(SIZE, SIZE); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
 r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 0.98;
 const env = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
+// Bayangan sentuh: siluet benda dilihat dari bawah, dikaburkan, lalu dipasang di lantai.
+const contact = (o) => {
+  const box = new THREE.Box3().setFromObject(o), sz = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+  const half = Math.max(sz.x, sz.z) * 0.72, N = 256, t = new THREE.WebGLRenderTarget(N, N);
+  const cam = new THREE.OrthographicCamera(-half, half, half, -half, 0.01, sz.y + 2);
+  cam.up.set(0, 0, -1); cam.position.set(c.x, box.max.y + 1, c.z); cam.lookAt(c.x, 0, c.z);
+  const s = new THREE.Scene(), home = o.parent; s.overrideMaterial = new THREE.MeshBasicMaterial({ color: "#fff", side: THREE.DoubleSide }); s.background = new THREE.Color("#000"); s.add(o);
+  r.setRenderTarget(t); r.render(s, cam); const px = new Uint8Array(N * N * 4); r.readRenderTargetPixels(t, 0, 0, N, N, px); r.setRenderTarget(null); home.add(o);
+  const a = document.createElement("canvas"); a.width = a.height = N; const x = a.getContext("2d"), im = x.createImageData(N, N);
+  for (let i = 0; i < N; i++) for (let k = 0; k < N; k++) { const q = (i * N + k) * 4; im.data.set([27, 37, 80, px[((N - 1 - i) * N + k) * 4] > 90 ? 255 : 0], q); } x.putImageData(im, 0, 0);
+  const b = document.createElement("canvas"); b.width = b.height = N; const y = b.getContext("2d");
+  y.filter = "blur(15px)"; y.globalAlpha = 0.4; y.drawImage(a, 5, 6); y.filter = "blur(5px)"; y.globalAlpha = 0.3; y.drawImage(a, 0, 1);
+  const tex = new THREE.CanvasTexture(b); tex.colorSpace = THREE.SRGBColorSpace;
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, half * 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
+  f.rotation.x = -Math.PI / 2; f.position.set(c.x, 0.002, c.z); return f;
+};
 window.shoot = (set, key) => {
   const s = new THREE.Scene(); s.environment = env; s.environmentIntensity = 0.42;
   let o; const wall = ["bonjour", "atur"].includes(key);
@@ -27,7 +43,7 @@ window.shoot = (set, key) => {
   const sun = new THREE.DirectionalLight("#fff1d6", 3.1); sun.position.set(-3, 5.5, 3.2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 7; sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
   Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3 }); s.add(sun);
   const rim = new THREE.DirectionalLight("#bcd0ff", 1.1); rim.position.set(4, 2.5, -3); s.add(rim);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.ShadowMaterial({ opacity: 0.2, color: "#1b2550" })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; if (!wall) s.add(floor);
+  if (!wall) s.add(contact(o));
   const cam = new THREE.PerspectiveCamera(26, 1, 0.1, 50); const d = (R / Math.sin((13 * Math.PI) / 180)) * 0.74;
   cam.position.copy(c).add(new THREE.Vector3(0, set === "roti" ? 0.62 : wall ? 0.12 : 0.36, 1).normalize().multiplyScalar(d)); cam.lookAt(c); // Dirapatkan supaya roti memenuhi bingkai tanpa terpotong.
   const m = new THREE.Vector3(); let far = 0; cam.updateMatrixWorld();
