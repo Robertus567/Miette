@@ -10,6 +10,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "jalankan": "node scripts/jalankan.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --conditions=react-server --import tsx --test tests/core.test.ts tests/alur.test.ts"
   },
